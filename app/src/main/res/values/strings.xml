@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nasi</string>
+    <string name="channel_transfers">Uploads en downloads</string>
+    <string name="notification_uploading">Uploaden: %1$s</string>
+    <string name="notification_downloading">Downloaden: %1$s</string>
+    <string name="notification_cancel">Annuleren</string>
+</resources>

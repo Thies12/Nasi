@@ -1,0 +1,80 @@
+# Nasi
+
+Android-app (telefoon en tablet, Android 10 of nieuwer) om bestanden op een NAS met SMB te bekijken,
+te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
+
+## Wat de app doet
+
+- Verkenner links: je eigen map en (als die er is) de gezamenlijke map, uitklapbaar.
+- Start met grote beelden en rijen, plus overzichten voor video's, foto's (per maand) en muziek.
+- Foto's bekijken en inzoomen, video's verder kijken waar je was, muziek die doorspeelt met het scherm uit.
+- Andere bestanden openen in een andere app.
+- Uploaden (ook veel tegelijk), nieuwe map maken en downloaden naar Downloads/Nasi.
+- De app kan niets verwijderen of hernoemen en overschrijft nooit een bestaand bestand.
+
+## Installeren
+
+1. Download `Nasi-x.y.z.apk` van de releases op GitHub.
+2. Open het bestand op het apparaat en sta installeren uit deze bron toe.
+
+## Eerste keer instellen
+
+De instelhulp loopt door: welkom, NAS zoeken (of het adres typen), inloggen, mappen controleren,
+meldingen en klaar. Buitenshuis heb je een VPN naar het thuisnetwerk nodig (bijvoorbeeld Tailscale).
+Zet de SMB-poort nooit open naar internet.
+
+## Updates
+
+De app kijkt hooguit eens per dag of er een nieuwe uitgave op GitHub staat (uit te zetten bij
+Instellingen) en kan ook op verzoek zoeken. Er wordt niets over jou meegestuurd. Een download wordt
+alleen geïnstalleerd als de controlesom klopt, het dezelfde app is, de versie nieuwer is en de
+ondertekening gelijk is aan die van de geïnstalleerde app. Android kan om een bevestiging vragen.
+
+### Een uitgave maken
+
+1. Verhoog `versionCode` en `versionName` in `app/build.gradle.kts`.
+2. `./gradlew assembleRelease` (met een eigen sleutel, zie hieronder).
+3. Maak een release met tag `v1.2.3` en voeg `Nasi-1.2.3.apk` en `Nasi-1.2.3.apk.sha256` toe
+   (`sha256sum Nasi-1.2.3.apk > Nasi-1.2.3.apk.sha256`).
+
+Gebruik altijd dezelfde sleutel; met een andere sleutel weigert de app de update.
+
+## Bouwen
+
+Nodig: JDK 21 en de Android SDK (platform 36).
+
+    ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+
+Ondertekenen: zet `keystore.properties` in de hoofdmap van het project (staat in `.gitignore`) met
+`storeFile`, `storePassword`, `keyAlias` en `keyPassword`. Bewaar de sleutel zelf buiten het project
+en maak er een reservekopie van. Zonder dit bestand is de release-APK niet ondertekend.
+
+## Test-NAS
+
+Alleen voor ontwikkelen, met nepbestanden en openbare testwachtwoorden:
+
+    cd test-nas
+    docker compose up -d --build
+
+Gebruikers `persoon1` (mag in de gezamenlijke testmap schrijven) en `persoon2`, wachtwoord
+`test-<gebruiker>`. Gedeelde mappen: `personal_folder` en `testshare`. De server luistert alleen op
+de eigen computer, poort 1445; in de emulator is het adres `10.0.2.2:1445`.
+
+Zonder deze server worden de integratietests overgeslagen.
+
+Updates testen kan met een eigen nepserver in een debugversie:
+`./gradlew assembleDebug -Pnasi.updateApi=http://10.0.2.2:8765`.
+
+## Privacy en veiligheid
+
+- Het wachtwoord staat versleuteld op het apparaat (Android Keystore) en gaat niet mee in back-ups.
+- Alleen SMB 2/3, ondertekend en waar mogelijk versleuteld; nooit als gast.
+- Geen statistieken of crashrapporten, en de uitgaveversie schrijft niets in logcat.
+
+## Bekende beperkingen
+
+- Welke formaten spelen hangt af van het apparaat (bijvoorbeeld sommige AVI- of HEVC-video's).
+- Losse ondertitelbestanden worden niet geladen; sporen in het videobestand zelf wel.
+- Het overzicht zoekt tot 10 mappen diep, 3000 mappen en 20000 bestanden.
+- Valt de verbinding precies tijdens een upload weg, dan kan een verborgen `.nasi-*.part` achterblijven.
+- Grote uploads lopen via WorkManager; Android beperkt hoe lang dat in de achtergrond mag.

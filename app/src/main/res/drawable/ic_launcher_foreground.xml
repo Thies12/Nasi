@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Een rijstkom met een afspeeldriehoek. Ook gebruikt als monochroom pictogram. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M31.92,51.87a5.6,3.2 -25 1,0 10.15,-4.73a5.6,3.2 -25 1,0 -10.15,4.73z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M43.19,48.05a5.6,3.2 15 1,0 10.82,2.90a5.6,3.2 15 1,0 -10.82,-2.90z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M54.79,50.95a5.6,3.2 -15 1,0 10.82,-2.90a5.6,3.2 -15 1,0 -10.82,2.90z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M66.42,47.13a5.6,3.2 25 1,0 10.15,4.73a5.6,3.2 25 1,0 -10.15,-4.73z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M37.59,43.95a5.6,3.2 -15 1,0 10.82,-2.90a5.6,3.2 -15 1,0 -10.82,2.90z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M49.42,40.13a5.6,3.2 25 1,0 10.15,4.73a5.6,3.2 25 1,0 -10.15,-4.73z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M60.24,44.42a5.6,3.2 -20 1,0 10.52,-3.83a5.6,3.2 -20 1,0 -10.52,3.83z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M43.54,33.58a5.6,3.2 20 1,0 10.52,3.83a5.6,3.2 20 1,0 -10.52,-3.83z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:pathData="M54.92,37.87a5.6,3.2 -25 1,0 10.15,-4.73a5.6,3.2 -25 1,0 -10.15,4.73z" />
+    <path
+        android:fillColor="#FF2CC4B2"
+        android:fillType="evenOdd"
+        android:pathData="M27,55H81C81,67 73,74.5 65,77V80H43V77C35,74.5 27,67 27,55ZM48.5,59L63,65.75L48.5,72.5Z" />
+</vector>

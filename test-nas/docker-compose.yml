@@ -1,0 +1,9 @@
+# Starten: docker compose up -d --build     Adres in de app op de emulator: 10.0.2.2:1445
+services:
+  nas:
+    build: .
+    image: nasi-test-nas
+    container_name: nasi-test-nas
+    ports:
+      - "127.0.0.1:1445:445"
+    restart: "no"
