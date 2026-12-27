@@ -37,6 +37,8 @@ class FolderViewModel(private val container: AppContainer, val folder: NasPath) 
     private var job: Job? = null
 
     init {
+        // Waar je kijkt gaat de scan het eerst verder.
+        container.mediaIndex.focus = folder
         load()
         refreshAfterUploads()
     }
@@ -62,6 +64,7 @@ class FolderViewModel(private val container: AppContainer, val folder: NasPath) 
                     nas.list(folder) to nas.canWrite(folder)
                 }
                 mutable.update { it.copy(loading = false, entries = entries, canWrite = writable) }
+                container.account.value?.let { container.mediaIndex.folderListed(it, folder, entries) }
             } catch (error: NasException) {
                 mutable.update { it.copy(loading = false, error = error.message) }
             }

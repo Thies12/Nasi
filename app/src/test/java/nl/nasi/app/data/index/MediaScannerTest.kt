@@ -18,9 +18,9 @@ class MediaScannerTest {
     private fun file(parent: NasPath, name: String) = NasEntry(parent.child(name), false, 1, 0)
 
     private fun scan(limits: ScanLimits = ScanLimits(), list: (NasPath) -> List<NasEntry>) =
-        runBlocking { MediaScanner(list, limits, clock = { 42 }).scan(listOf(root)) }
+        runBlocking { MediaScanner(list, limits, clock = { 42 }, parallel = 1).scan(listOf(root)) }
 
-    @Test fun goesBreadthFirstAndKeepsOnlyMedia() {
+    @Test fun goesBreadthFirstAndKeepsFilesAndFolders() {
         val index = scan { path ->
             when (path.path) {
                 "" -> listOf(folder(path, "a"), file(path, "1.jpg"), file(path, "x.txt"))
@@ -28,7 +28,8 @@ class MediaScannerTest {
                 else -> emptyList()
             }
         }
-        assertEquals(listOf("1.jpg", "2.mp4", "3.mp3"), index.items.map { it.name })
+        assertEquals(listOf("1.jpg", "x.txt", "2.mp4", "3.mp3"), index.items.map { it.name })
+        assertEquals(listOf("a"), index.folders.map { it.name })
         assertEquals(42L, index.scannedAt)
         assertFalse(index.truncated)
     }
@@ -60,7 +61,7 @@ class MediaScannerTest {
     }
 
     @Test fun defaultLimits() {
-        assertEquals(ScanLimits(10, 20_000, 3_000), ScanLimits())
+        assertEquals(ScanLimits(10, 30_000, 10_000, 5_000), ScanLimits())
     }
 
     @Test fun skipsFoldersWithoutAccess() {
@@ -80,12 +81,75 @@ class MediaScannerTest {
         }
     }
 
+    @Test fun takesRootsInTurns() {
+        val visited = mutableListOf<String>()
+        runBlocking {
+            MediaScanner(parallel = 1, list = { path ->
+                visited += "${path.share}/${path.path}"
+                if (path.isRoot && path.share == "eigen") listOf(folder(path, "a"), folder(path, "b")) else emptyList()
+            }).scan(listOf(NasPath("eigen"), NasPath("samen")))
+        }
+        assertEquals(listOf("eigen/", "samen/", "eigen/a", "eigen/b"), visited)
+    }
+
+    @Test fun focusedFolderGoesFirst() {
+        val visited = mutableListOf<String>()
+        runBlocking {
+            MediaScanner(parallel = 1, focus = { root.child("c") }, list = { path ->
+                visited += path.path
+                if (path.isRoot) listOf(folder(path, "a"), folder(path, "b"), folder(path, "c")) else emptyList()
+            }).scan(listOf(root))
+        }
+        assertEquals(listOf("", "c", "a", "b"), visited)
+    }
+
+    @Test fun listsSeveralFoldersAtOnce() {
+        val now = java.util.concurrent.atomic.AtomicInteger()
+        var most = 0
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            MediaScanner({ path ->
+                val busy = now.incrementAndGet()
+                synchronized(now) { most = maxOf(most, busy) }
+                Thread.sleep(20)
+                now.decrementAndGet()
+                if (path.isRoot) (1..12).map { folder(path, "m$it") } else emptyList()
+            }).scan(listOf(root))
+        }
+        assertEquals(4, most)
+    }
+
+    @Test fun repeatScanSkipsUnchangedLeafFolders() {
+        var changed = false
+        val visited = mutableListOf<String>()
+        val list = { path: NasPath ->
+            visited += path.path
+            when (path.path) {
+                "" -> listOf(folder(path, "diep"), NasEntry(path.child("blad"), true, 0, if (changed) 2L else 1L))
+                "diep" -> listOf(folder(path, "onder"))
+                else -> listOf(file(path, "1.jpg"))
+            }
+        }
+        fun run(earlier: MediaIndex?) = runBlocking {
+            visited.clear()
+            MediaScanner(list, parallel = 1).scan(listOf(root), earlier)
+        }
+        val first = run(null)
+        assertEquals(listOf("", "diep", "blad", "diep/onder"), visited)
+        // Alleen mappen met submappen opnieuw; de rest komt uit de vorige keer.
+        val second = run(first)
+        assertEquals(listOf("", "diep"), visited)
+        assertEquals(first.items.toSet(), second.items.toSet())
+        changed = true
+        run(second)
+        assertEquals(listOf("", "diep", "blad"), visited)
+    }
+
     @Test fun canBeCancelled() = runBlocking {
         var calls = 0
         var cancelled = false
         lateinit var job: kotlinx.coroutines.Job
         job = launch {
-            val scanner = MediaScanner({ path ->
+            val scanner = MediaScanner(parallel = 1, list = { path ->
                 calls++
                 if (calls == 3) job.cancel()
                 listOf(folder(path, "a"), folder(path, "b"))

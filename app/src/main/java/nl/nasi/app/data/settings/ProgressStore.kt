@@ -1,5 +1,6 @@
 package nl.nasi.app.data.settings
 
+import java.util.concurrent.Executors
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,8 @@ data class VideoPosition(val positionMs: Long, val durationMs: Long)
 data class Progress(
     val positions: Map<String, VideoPosition> = emptyMap(),
     val recent: List<NasEntry> = emptyList(),
+    /** Uitgekeken video's, de laatste achteraan. */
+    val finished: List<String> = emptyList(),
 )
 
 class ProgressStore(context: Context) {
@@ -26,6 +29,7 @@ class ProgressStore(context: Context) {
     private val current = MutableStateFlow(load())
 
     val state: StateFlow<Progress> = current.asStateFlow()
+    private val writer = Executors.newSingleThreadExecutor()
 
     fun position(path: NasPath): Long = current.value.positions[path.toUriString()]?.positionMs ?: 0L
 
@@ -38,7 +42,9 @@ class ProgressStore(context: Context) {
         val finished = durationMs > 0 && positionMs >= durationMs * 95 / 100
         if (positionMs > 0 && !finished) positions[key] = VideoPosition(positionMs, durationMs)
         while (positions.size > MAX_POSITIONS) positions.remove(positions.keys.first())
-        store(current.value.copy(positions = positions))
+        var done = current.value.finished
+        if (finished) done = (done - key + key).takeLast(MAX_FINISHED)
+        store(current.value.copy(positions = positions, finished = done))
     }
 
     @Synchronized
@@ -50,7 +56,8 @@ class ProgressStore(context: Context) {
     @Synchronized
     fun clear() {
         current.value = Progress()
-        prefs.edit(commit = true) { clear() }
+        // Na de eventueel nog wachtende schrijfacties.
+        writer.submit { prefs.edit(commit = true) { clear() } }.get()
     }
 
     private fun load(): Progress = runCatching {
@@ -59,12 +66,14 @@ class ProgressStore(context: Context) {
 
     private fun store(progress: Progress) {
         current.value = progress
-        prefs.edit { putString(KEY, json.encodeToString(Progress.serializer(), progress)) }
+        // JSON maken niet op de main thread; altijd de nieuwste stand.
+        writer.execute { prefs.edit { putString(KEY, json.encodeToString(Progress.serializer(), current.value)) } }
     }
 
     private companion object {
         const val KEY = "progress"
-        const val MAX_RECENT = 30
+        const val MAX_RECENT = 60
+        const val MAX_FINISHED = 500
         const val MAX_POSITIONS = 200
     }
 }

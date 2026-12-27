@@ -1,5 +1,14 @@
 package nl.nasi.app.ui.shell
 
+import nl.nasi.app.ui.search.SearchScreen
+import nl.nasi.app.ui.panel.TreeViewModel
+import nl.nasi.app.ui.library.SeriesScreen
+import nl.nasi.app.ui.library.LibraryScreen
+import nl.nasi.app.ui.library.ArtistScreen
+import nl.nasi.app.ui.library.AlbumScreen
+import nl.nasi.app.ui.folders.FoldersScreen
+import androidx.navigation.navArgument
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -23,7 +32,7 @@ import nl.nasi.app.ui.video.VideoScreen
 import nl.nasi.app.ui.viewer.PhotoViewerScreen
 
 @Composable
-fun NavGraph(navigation: NavHostController, onFolderChanged: (NasPath) -> Unit, modifier: Modifier = Modifier) {
+fun NavGraph(navigation: NavHostController, tree: TreeViewModel, modifier: Modifier = Modifier) {
     NavHost(
         navController = navigation,
         startDestination = Routes.START,
@@ -34,16 +43,24 @@ fun NavGraph(navigation: NavHostController, onFolderChanged: (NasPath) -> Unit, 
         popExitTransition = { fadeOut() },
     ) {
         composable(Routes.START) { StartScreen() }
-        composable(Routes.VIDEOS) { VideosScreen() }
-        composable(Routes.PHOTOS) { PhotosScreen() }
-        composable(Routes.MUSIC) { MusicScreen() }
+        composable(Routes.VIDEOS, listOf(optional("chip"))) { VideosScreen(it.chip()) }
+        composable(Routes.PHOTOS, listOf(optional("chip"))) { PhotosScreen(it.chip()) }
+        composable(Routes.MUSIC, listOf(optional("chip"))) { MusicScreen(it.chip()) }
+        composable(Routes.SEARCH, listOf(optional("within"))) { entry ->
+            SearchScreen(entry.arguments?.getString("within")?.let(NasPath::parse))
+        }
+        composable(Routes.LIBRARY) { LibraryScreen() }
+        composable(Routes.FOLDERS) { FoldersScreen(tree) }
+        composable(Routes.ARTIST) { ArtistScreen(it.arguments?.getString("key").orEmpty()) }
+        composable(Routes.ALBUM) { AlbumScreen(it.arguments?.getString("key").orEmpty()) }
+        composable(Routes.SERIES) { SeriesScreen(it.arguments?.getString("key").orEmpty()) }
         composable(Routes.TRANSFERS) { TransfersScreen() }
         composable(Routes.SETTINGS) { SettingsScreen() }
         composable(Routes.ACCOUNT) { AccountScreen() }
         composable(Routes.PLAYER) { NowPlayingScreen() }
         composable(Routes.FOLDER) { entry ->
             val folder = NasPath.parse(entry.arguments?.getString("uri").orEmpty())
-            FolderScreen(folder) { onFolderChanged(folder) }
+            FolderScreen(folder) { tree.refresh(folder) }
         }
         composable(Routes.VIEWER) { entry ->
             val path = NasPath.parse(entry.arguments?.getString("uri").orEmpty())
@@ -55,3 +72,10 @@ fun NavGraph(navigation: NavHostController, onFolderChanged: (NasPath) -> Unit, 
         }
     }
 }
+
+private fun optional(name: String) = navArgument(name) {
+    nullable = true
+    defaultValue = null
+}
+
+private fun NavBackStackEntry.chip(): Int = arguments?.getString("chip")?.toIntOrNull() ?: 0

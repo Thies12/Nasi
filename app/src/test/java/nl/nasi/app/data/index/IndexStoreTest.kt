@@ -26,4 +26,29 @@ class IndexStoreTest {
         store.clear()
         assertNull(store.load(jan))
     }
+
+    /** Een index van 1.0 heeft geen mappen en geen versie: hij laadt, en is als oud te herkennen. */
+    @Test fun loadsTheIndexOfAnOlderVersion() {
+        val store = IndexStore(folder.root)
+        store.save(jan, index)
+        val file = folder.root.listFiles()!!.single()
+        file.writeText(
+            """{"items":[{"path":{"share":"s","path":"a.jpg"},"isFolder":false,"size":5,"modified":6}],"scannedAt":7}""",
+        )
+        val old = store.load(jan)!!
+        assertEquals(1, old.version)
+        assertEquals(index.items, old.items)
+    }
+
+    @Test fun replacesOneFolderAndForgetsRemovedSubfolders() {
+        fun file(path: String) = NasEntry(NasPath("s", path), false, 1, 0)
+        fun dir(path: String) = NasEntry(NasPath("s", path), true, 0, 0)
+        val before = MediaIndex(
+            listOf(file("a/1"), file("a/weg/2"), file("a/blijft/3"), file("ab/4")),
+            folders = listOf(dir("a"), dir("a/weg"), dir("a/blijft"), dir("ab")),
+        )
+        val after = before.withFolder(NasPath("s", "a"), listOf(dir("a/blijft"), file("a/nieuw")))
+        assertEquals(setOf("a/blijft/3", "ab/4", "a/nieuw"), after.items.map { it.path.path }.toSet())
+        assertEquals(setOf("a", "ab", "a/blijft"), after.folders.map { it.path.path }.toSet())
+    }
 }

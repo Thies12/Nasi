@@ -87,4 +87,131 @@ picture "$G/Albums/De tuin.jpg" 0x56AB2F 0xA8E063 1600x1067 12
 video "$G/Films/Film.mp4" testsrc2 40 587
 song "$G/Muziek/Ons liedje.mp3" "Ons liedje" "Samen" "Thuis" 349 "$TMP/cover2.jpg"
 printf 'Welkom op de testmap.\n' > "$G/Lees mij.txt"
+
+# ---- Een wat grotere, verzonnen verzameling om het zoeken en bladeren te proberen ----
+ff -f lavfi -i "sine=frequency=330:duration=8" -i "$TMP/cover1.jpg" -map 0:a -map 1:v -c:a libmp3lame -b:a 32k \
+    -c:v copy -id3v2_version 3 -disposition:v attached_pic "$TMP/base1.mp3"
+ff -f lavfi -i "sine=frequency=392:duration=8" -i "$TMP/cover2.jpg" -map 0:a -map 1:v -c:a libmp3lame -b:a 32k \
+    -c:v copy -id3v2_version 3 -disposition:v attached_pic "$TMP/base2.mp3"
+ff -f lavfi -i "sine=frequency=262:duration=8" -i "$TMP/cover3.jpg" -map 0:a -map 1:v -c:a libmp3lame -b:a 32k \
+    -c:v copy -id3v2_version 3 -disposition:v attached_pic "$TMP/base3.mp3"
+ff -i "$TMP/base1.mp3" -map 0:a -c copy -map_metadata -1 "$TMP/kaal.mp3"
+
+tagged() { # bestand, titel, artiest, albumartiest, album, nummer, jaar, basis
+    ff -i "$TMP/base$8.mp3" -map 0 -c copy -id3v2_version 3 -metadata title="$2" -metadata artist="$3" \
+        -metadata album_artist="$4" -metadata album="$5" -metadata track="$6" -metadata date="$7" "$1"
+}
+
+ADJ="Blauwe Stille Gouden Wilde Zachte Verre Lege Nieuwe Oude Zilveren Kleine Grote Koude Warme Lichte Donkere Snelle Trage Rode Groene"
+NOUN="Haven Duinen Lantaarn Regen Brug Tuin Trein Rivier Schaduw Meeuw Toren Zomer Nacht Kade Wolk Vuurtoren Appel Kompas Sneeuwvlok Fiets Molen Eiland Spiegel Deur Koffer Ladder Vlieger Klok Schelp Kaars Veer Anker Bloesem Kiezel Orkest Paraplu Sleutel Heuvel Polder Ballon"
+word() { pick=$2; eval "set -- \$$1"; shift $(( pick % $# )); printf '%s' "$1"; }
+
+BANDS="De Lantaarns|Mara Veldhuis|Zoë Lindenhof|Noordwester|Bram & de Buren|Céline Dufour|Het Kadeorkest|Jorik Sandman|Los Faroles|Anouk Zilverberg|De Kompasjongens|Fenna Waard|Björn Ekström|Tuinfeest|Sami El Hadri|De Nachttrein|Lotte Morgenster|Grijze Reiger|Renée Ruisdaal|Duinpan|Mickey Oranje|Señor Pelícano|De Vrolijke Sluis|Yara Blom|Kees Kliffhanger|Winterkoninkjes|Amélie Roos|Dorus Dijkman|Paarse Polder|Iris van Schelp|De Zeven Ankers|Tobias Wolkers|Mémoire|Hanne Koraal|Vliegerclub|Oscar Lindgren|Sterre Sloep|De Molenaars|Nadia Nachtegaal|Ruben Regenboog|Klaproos|François Meunier"
+n=0; a=0
+oldIFS=$IFS; IFS='|'
+for band in $BANDS; do
+    IFS=$oldIFS
+    for record in 1 2; do
+        a=$(( a + 1 ))
+        album="$(word ADJ $(( a * 3 + 1 ))) $(word NOUN $a)"
+        dir="$P1/Muziek/$band/$album"
+        mkdir -p "$dir"
+        for t in 1 2 3 4 5 6 7 8; do
+            n=$(( n + 1 ))
+            title="$(word ADJ $(( n / 40 + n ))) $(word NOUN $n)"
+            file="$dir/0$t $title.mp3"
+            # Elk zevende album zonder gegevens: dan moeten de mappen en namen het doen.
+            if [ $(( a % 7 )) -eq 0 ]; then
+                cp "$TMP/kaal.mp3" "$file"
+            else
+                tagged "$file" "$title" "$band" "$band" "$album" "$t" $(( 2001 + a % 24 )) $(( 1 + a % 3 ))
+            fi
+        done
+    done
+    IFS='|'
+done
+IFS=$oldIFS
+for c in 1 2 3; do
+    album="Zomerhits van de Kade $c"
+    mkdir -p "$P1/Muziek/Verzamelalbums/$album"
+    t=0
+    for singer in "Mara Veldhuis" "Jorik Sandman" "Yara Blom" "Tobias Wolkers" "Klaproos" "Fenna Waard"; do
+        t=$(( t + 1 ))
+        tagged "$P1/Muziek/Verzamelalbums/$album/0$t lied.mp3" "Kadelied $c-$t" "$singer" "Diverse artiesten" "$album" "$t" 2024 "$c"
+    done
+done
+
+video "$TMP/kort.mp4" testsrc2 6 300
+video "$TMP/kort2.mp4" smptebars 6 500
+mkdir -p "$G/Films" "$G/Series" "$P1/Video's/Eigen opnames"
+i=0
+while [ "$i" -lt 60 ]; do
+    title="De $(word ADJ $(( i / 3 + i ))) $(word NOUN $i)"
+    year=$(( 1990 + i % 34 ))
+    dots=$(printf '%s' "$title" | tr ' ' '.')
+    case $(( i % 4 )) in
+        0) name="$dots.$year.1080p.x264.mp4" ;;
+        1) name="$title ($year).mp4" ;;
+        2) name="$(printf '%s' "$title" | tr ' ' '_')_${year}_BluRay.mp4" ;;
+        3) name="$dots.$year.720p.WEB-DL.NLsubs.mp4" ;;
+    esac
+    cp "$TMP/kort.mp4" "$G/Films/$name"
+    i=$(( i + 1 ))
+done
+
+episode() { cp "$TMP/kort2.mp4" "$1"; }
+s=1
+while [ "$s" -le 2 ]; do
+    d="$G/Series/De Vuurtorenwachter/Seizoen $s"; mkdir -p "$d"
+    e=1; while [ "$e" -le 6 ]; do episode "$d/De.Vuurtorenwachter.S0${s}E0$e.720p.mp4"; e=$(( e + 1 )); done
+    d="$G/Series/Noorderlicht/Season $s"; mkdir -p "$d"
+    e=1; while [ "$e" -le 8 ]; do episode "$d/0$e - $(word NOUN $(( s * 10 + e ))).mp4"; e=$(( e + 1 )); done
+    d="$G/Series/Buren op de Kade/S0$s"; mkdir -p "$d"
+    e=1; while [ "$e" -le 5 ]; do episode "$d/Buren op de Kade ${s}x0$e.mp4"; e=$(( e + 1 )); done
+    s=$(( s + 1 ))
+done
+d="$G/Series/Het Kompas"; mkdir -p "$d"
+e=1; while [ "$e" -le 6 ]; do episode "$d/Het Kompas S01E0$e.mp4"; e=$(( e + 1 )); done
+d="$G/Series/Polderrecherche/Seizoen 1"; mkdir -p "$d"
+e=1; while [ "$e" -le 4 ]; do episode "$d/Aflevering $e.mp4"; e=$(( e + 1 )); done
+
+stamped() { # bron, doel, jjjj, mm, dd
+    cp "$1" "$2"
+    touch -d "$3-$4-$5 12:00" "$2"
+}
+for d in 3 9 17; do
+    stamped "$TMP/kort.mp4" "$P1/Video's/Eigen opnames/VID_202406$(printf '%02d' $d)_1530$(printf '%02d' $d).mp4" 2024 06 "$d"
+done
+
+i=1
+while [ "$i" -le 24 ]; do
+    hue=$(printf '%02x%02x%02x' $(( (i * 83) % 256 )) $(( (i * 29) % 256 )) $(( (i * 151) % 256 )))
+    other=$(printf '%02x%02x%02x' $(( (i * 41) % 256 )) $(( (i * 113) % 256 )) $(( (i * 59) % 256 )))
+    picture "$TMP/pool$i.jpg" "0x$hue" "0x$other" 480x360 "$i"
+    i=$(( i + 1 ))
+done
+i=0
+for year in 2021 2022 2023 2024 2025; do
+    for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
+        dir="$P1/Foto's/$year"; mkdir -p "$dir"
+        k=1
+        while [ "$k" -le 25 ]; do
+            i=$(( i + 1 ))
+            day=$(printf '%02d' $(( 1 + k )))
+            case $(( k % 5 )) in
+                0) name="vakantie $month-$k.jpg" ;;
+                *) name="IMG_$year$month${day}_10$(printf '%02d' $k)00.jpg" ;;
+            esac
+            stamped "$TMP/pool$(( 1 + i % 24 )).jpg" "$dir/$name" "$year" "$month" "$day"
+            k=$(( k + 1 ))
+        done
+    done
+done
+
+mkdir -p "$P1/Documenten/Administratie" "$G/Documenten"
+for name in "Factuur zonnepanelen" "Verzekering fiets" "Garantie wasmachine" "Jaaroverzicht 2024"; do
+    pdf "$P1/Documenten/Administratie/$name.pdf"
+done
+pdf "$G/Documenten/Huisregels.pdf"
+printf 'Melk\nBrood\n' > "$G/Documenten/Boodschappenlijst.txt"
 rm -rf "$TMP"

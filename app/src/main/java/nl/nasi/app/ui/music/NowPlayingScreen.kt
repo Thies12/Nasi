@@ -1,5 +1,8 @@
 package nl.nasi.app.ui.music
 
+import nl.nasi.app.ui.cast.CastControls
+import nl.nasi.app.data.nas.FileKind
+import nl.nasi.app.cast.CastState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
@@ -44,7 +47,12 @@ import nl.nasi.app.ui.common.Thumbnail
 fun NowPlayingScreen() {
     val music = LocalContainer.current.music
     val state by music.state.collectAsStateWithLifecycle()
-    Scaffold(topBar = { NasiTopBar("Nu aan het spelen", back = true, menu = false) }) { padding ->
+    val casting by LocalContainer.current.cast.state.collectAsStateWithLifecycle()
+    Scaffold(topBar = { NasiTopBar("Nu aan het spelen", back = true, menu = false, cast = true) }) { padding ->
+        if (casting.connected && casting.kind == FileKind.AUDIO) {
+            CastMusic(casting, Modifier.padding(padding))
+            return@Scaffold
+        }
         val song = state.current
         if (song == null) {
             Message(Icons.Rounded.MusicOff, "Geen muziek", "Kies een nummer om te beginnen.", Modifier.padding(padding))
@@ -73,6 +81,26 @@ fun NowPlayingScreen() {
                     }
                 }
             }
+        }
+    }
+}
+
+/** De muziek speelt op de tv: hoes, bediening en wachtrij. */
+@Composable
+private fun CastMusic(state: CastState, modifier: Modifier) {
+    val cast = LocalContainer.current.cast
+    LazyColumn(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        item {
+            Column(Modifier.widthIn(max = 520.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                state.current?.let {
+                    Thumbnail(it, Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium))
+                }
+                Text("Speelt op ${state.deviceName}", Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary)
+                CastControls(state)
+            }
+        }
+        itemsIndexed(state.queue) { index, entry ->
+            SongRow(entry, isCurrent = index == state.index) { cast.playAt(index) }
         }
     }
 }

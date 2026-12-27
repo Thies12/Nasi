@@ -1,5 +1,15 @@
 package nl.nasi.app.ui.video
 
+import nl.nasi.app.ui.cast.CastControls
+import nl.nasi.app.ui.cast.CastButton
+import nl.nasi.app.cast.CastState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Column
 import android.view.View
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
@@ -50,7 +60,16 @@ fun VideoScreen(path: NasPath) {
     val error by model.error.collectAsStateWithLifecycle()
     val playing by model.isPlaying.collectAsStateWithLifecycle()
     var controls by remember { mutableStateOf(false) }
-    SystemBars(hidden = true)
+    val cast = container.cast
+    val casting by cast.state.collectAsStateWithLifecycle()
+    LaunchedEffect(casting.connected) {
+        if (casting.connected) {
+            cast.playVideo(path, model.toTv())
+        } else {
+            model.backFromTv(cast.videoEnd?.takeIf { it.first == path }?.second)
+        }
+    }
+    SystemBars(hidden = !casting.connected)
     // Draaien herstart de activiteit ook; dan moet de video gewoon doorlopen.
     val activity = LocalActivity.current
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.pause() }
@@ -74,10 +93,11 @@ fun VideoScreen(path: NasPath) {
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
-        if (error != null) {
+        if (casting.connected) OnTv(casting)
+        if (error != null && !casting.connected) {
             ErrorMessage(error!!, Modifier.background(Color.Black.copy(alpha = 0.85f)), model::retry)
         }
-        if (controls || error != null) {
+        if (controls || error != null || casting.connected) {
             Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).statusBarsPadding().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -85,8 +105,30 @@ fun VideoScreen(path: NasPath) {
                 IconButton(onClick = actions::back) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Terug", tint = Color.White)
                 }
-                Text(path.name, Modifier.padding(horizontal = 8.dp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    path.name,
+                    Modifier.weight(1f).padding(horizontal = 8.dp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                CastButton(tint = Color.White)
             }
         }
+    }
+}
+
+/** In plaats van het beeld zolang de video op de tv speelt. */
+@Composable
+private fun OnTv(state: CastState) {
+    val cast = LocalContainer.current.cast
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 80.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Speelt op ${state.deviceName}", color = MaterialTheme.colorScheme.primary)
+        CastControls(state, Modifier.widthIn(max = 520.dp).padding(vertical = 16.dp))
+        OutlinedButton(onClick = cast::disconnect) { Text("Op telefoon afspelen") }
     }
 }

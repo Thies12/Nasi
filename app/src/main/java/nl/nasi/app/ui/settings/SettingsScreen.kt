@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -98,10 +99,18 @@ private fun StorageRows() {
     val status = when {
         scanning != null -> "Bezig: ${scanning!!.items} gevonden in ${scanning!!.folders} mappen"
         error != null -> error!!
-        index != null -> "${index!!.items.size} foto's, video's en nummers · ${formatDate(index!!.scannedAt)}"
+        index != null -> "${index!!.items.size} bestanden · ${formatDate(index!!.scannedAt)}"
         else -> "Nog niet gezocht"
     }
-    Row(Icons.Rounded.Refresh, "Opnieuw zoeken naar bestanden", status, onClick = container.mediaIndex::refresh)
+    Row(Icons.Rounded.Refresh, "Opnieuw zoeken naar bestanden", status, onClick = { container.mediaIndex.refresh(full = true) })
+    val readTags by container.uiPrefs.readTags.collectAsStateWithLifecycle()
+    ListItem(
+        headlineContent = { Text("Muziekinfo uit bestanden lezen") },
+        supportingContent = { Text("Betere titels en albums. Rustig op de achtergrond, niet op mobiel internet.") },
+        leadingContent = { Icon(Icons.Rounded.LibraryMusic, null) },
+        trailingContent = { Switch(checked = readTags, onCheckedChange = null) },
+        modifier = Modifier.toggleable(readTags, role = Role.Switch, onValueChange = container.uiPrefs::setReadTags),
+    )
     Row(
         Icons.Rounded.CleaningServices,
         "Tijdelijke bestanden wissen",

@@ -1,3 +1,6 @@
+# Wordt alleen bij naam uit het manifest geladen.
+-keep class nl.nasi.app.cast.CastOptionsProvider { *; }
+
 # smbj, BouncyCastle en mbassador gebruiken reflectie.
 -keep class com.hierynomus.** { *; }
 -keep class org.bouncycastle.jce.provider.** { *; }

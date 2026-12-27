@@ -14,6 +14,7 @@ class ShellActions(
     private val navigation: NavHostController,
     private val shell: ShellViewModel,
     override val openMenu: (() -> Unit)?,
+    override val openSearch: (() -> Unit)?,
     private val notify: (String) -> Unit,
 ) : AppActions {
 
@@ -42,10 +43,16 @@ class ShellActions(
 
     override fun playMusic(songs: List<NasEntry>, start: Int, shuffle: Boolean) {
         if (songs.isEmpty()) return
-        container.music.play(songs, start, shuffle)
+        if (container.cast.state.value.connected) {
+            container.cast.playMusic(songs, start, shuffle = shuffle)
+        } else {
+            container.music.play(songs, start, shuffle)
+        }
         container.progressStore.addRecent(songs[start.coerceIn(songs.indices)])
         navigate(Routes.PLAYER)
     }
+
+    override fun openPage(route: String) = navigate(route)
 
     override fun showTransfers() = navigate(Routes.TRANSFERS)
 

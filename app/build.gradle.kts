@@ -24,9 +24,11 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 1
-        versionName = findProperty("nasi.versionName") as String? ?: "1.0.0"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 2
+        versionName = findProperty("nasi.versionName") as String? ?: "1.1.0"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
+        // Chromecast is nog niet af: uit, tenzij je met -Pnasi.cast=true bouwt.
+        buildConfigField("boolean", "CAST", "false")
     }
 
     signingConfigs {
@@ -45,6 +47,7 @@ android {
             // Alleen in testversies kan een nep-updateserver opgegeven worden.
             val testApi = findProperty("nasi.updateApi") as String? ?: UPDATE_API
             buildConfigField("String", "UPDATE_API", "\"$testApi\"")
+            buildConfigField("boolean", "CAST", (findProperty("nasi.cast") == "true").toString())
         }
         release {
             isMinifyEnabled = true
@@ -103,6 +106,9 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource)
+    implementation(libs.media3.cast)
+    implementation(libs.cast.framework)
+    implementation(libs.mediarouter)
 
     implementation(libs.work.runtime)
     implementation(libs.coil.compose)

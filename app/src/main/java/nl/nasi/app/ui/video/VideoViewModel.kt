@@ -54,6 +54,7 @@ class VideoViewModel(context: Context, private val container: AppContainer, priv
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing.value = isPlaying
+                container.videoBusy = isPlaying
                 if (!isPlaying) save()
             }
         })
@@ -80,12 +81,31 @@ class VideoViewModel(context: Context, private val container: AppContainer, priv
         player.play()
     }
 
+    private var onTv = false
+
+    /** De tv neemt het over: hier pauzeren en de plek niet meer zelf bewaren. */
+    fun toTv(): Long {
+        val at = player.currentPosition
+        if (!onTv) pause()
+        onTv = true
+        return at
+    }
+
+    /** Verder op de telefoon waar de tv was. */
+    fun backFromTv(position: Long?) {
+        if (!onTv) return
+        onTv = false
+        if (position != null) player.seekTo(position)
+        player.play()
+    }
+
     fun pause() {
         player.pause()
         save()
     }
 
     private fun save() {
+        if (onTv) return
         val duration = player.duration
         if (duration == C.TIME_UNSET || duration <= 0) return
         container.progressStore.savePosition(path, player.currentPosition, duration)
@@ -93,6 +113,7 @@ class VideoViewModel(context: Context, private val container: AppContainer, priv
 
     override fun onCleared() {
         save()
+        container.videoBusy = false
         player.release()
     }
 }

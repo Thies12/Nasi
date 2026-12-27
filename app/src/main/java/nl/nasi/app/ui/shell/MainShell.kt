@@ -1,5 +1,12 @@
 package nl.nasi.app.ui.shell
 
+import androidx.compose.runtime.LaunchedEffect
+import nl.nasi.app.ui.browse.LocalScrollTop
+import kotlinx.coroutines.flow.MutableSharedFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import nl.nasi.app.ui.cast.CastMini
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -58,25 +65,59 @@ fun MainShell() {
     val route = entry?.destination?.route
     val folder = entry?.arguments?.getString("uri")?.takeIf { route == Routes.FOLDER }?.let(NasPath::parse)
     val music by container.music.state.collectAsStateWithLifecycle()
+    val casting by container.cast.state.collectAsStateWithLifecycle()
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val permanent = maxWidth >= 840.dp || (tablet && maxWidth > maxHeight)
         val fullscreen = Routes.isFullscreen(route)
+        val bottomBar = !permanent && !tablet
+        var tab by rememberSaveable { mutableStateOf(Tab.START) }
+        val scrollTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+        // Elk tabblad bewaart zijn eigen stapel schermen en plek.
+        val switchTo: (String) -> Unit = { target ->
+            navigation.navigate(target) {
+                popUpTo(Routes.START) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        // Terug tot op Start: dan staat de balk ook weer op Start.
+        LaunchedEffect(route) { if (route == Routes.START) tab = Tab.START }
+        val selectTab: (Tab) -> Unit = { chosen ->
+            val atRoot = route == (if (chosen == Tab.SEARCH) Routes.SEARCH else chosen.route)
+            when {
+                chosen != tab -> {
+                    tab = chosen
+                    switchTo(chosen.route)
+                }
+                // Nog eens tikken: terug naar het begin van de tab, of naar boven.
+                atRoot -> scrollTop.tryEmit(Unit)
+                !navigation.popBackStack(if (chosen == Tab.SEARCH) Routes.SEARCH else chosen.route, false) -> {
+                    switchTo(chosen.route)
+                }
+            }
+        }
         val actions = ShellActions(
             container,
             navigation,
             shell,
             openMenu = if (permanent) null else ({ scope.launch { drawer.open() } }),
+            openSearch = if (permanent || bottomBar) null else ({ switchTo(Routes.SEARCH_ALL) }),
         ) { text -> scope.launch { snackbar.showSnackbar(text) } }
         val goTo: (String) -> Unit = { target ->
             scope.launch { drawer.close() }
-            navigation.navigate(target) {
-                popUpTo(Routes.START) { inclusive = target == Routes.START }
-                launchSingleTop = true
+            val chosen = Tab.entries.firstOrNull { it.route == target }
+            if (chosen != null) {
+                selectTab(chosen)
+            } else {
+                navigation.navigate(target) {
+                    popUpTo(Routes.START) { saveState = false }
+                    launchSingleTop = true
+                }
             }
         }
-        CompositionLocalProvider(LocalActions provides actions) {
+        CompositionLocalProvider(LocalActions provides actions, LocalScrollTop provides scrollTop) {
             ModalNavigationDrawer(
                 drawerState = drawer,
                 gesturesEnabled = !permanent && (!fullscreen || drawer.isOpen),
@@ -94,16 +135,25 @@ fun MainShell() {
                         Box(Modifier.width(PANEL_WIDTH).fillMaxHeight()) { SidePanel(route, folder, tree, goTo) }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        val mini = !fullscreen && music.current != null
+                        val mini = !fullscreen && (music.current != null || casting.connected)
                         var area = Modifier.weight(1f)
                         if (panelShown) area = area.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
                         if (!fullscreen) area = area.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        if (mini) area = area.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                        val tabs = bottomBar && !fullscreen
+                        if (mini || tabs) area = area.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                         Box(area) {
-                            NavGraph(navigation, tree::refresh, Modifier.fillMaxSize())
+                            NavGraph(navigation, tree, Modifier.fillMaxSize())
                             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                         }
-                        if (mini) MiniPlayer { navigation.navigate(Routes.PLAYER) { launchSingleTop = true } }
+                        val miniModifier = if (tabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
+                        if (mini && casting.connected) {
+                            CastMini(casting)
+                        } else if (mini) {
+                            Box(miniModifier) {
+                                MiniPlayer { navigation.navigate(Routes.PLAYER) { launchSingleTop = true } }
+                            }
+                        }
+                        if (tabs) BottomBar(tab, selectTab)
                     }
                 }
             }

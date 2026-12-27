@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.nasi.app.AppContainer
+import nl.nasi.app.data.library.inShare
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasException
@@ -51,6 +52,7 @@ class PhotoViewerViewModel(
             .ifEmpty { throw NasException(NasException.Reason.NOT_FOUND) }
     }
 
+    /** Precies de volgorde van de tijdlijn. */
     private fun fromIndex(): List<NasEntry> {
         val account = container.account.value
         val share = when (origin) {
@@ -59,8 +61,6 @@ class PhotoViewerViewModel(
             Origin.PHOTOS_PERSONAL -> account?.personalShare
             Origin.PHOTOS_SHARED -> account?.sharedShare
         }
-        return container.mediaIndex.index.value?.ofKind(FileKind.IMAGE).orEmpty()
-            .filter { share == null || it.path.share == share }
-            .sortedByDescending { it.modified }
+        return container.library.value.catalog.photos.inShare(share).map { it.entry }
     }
 }

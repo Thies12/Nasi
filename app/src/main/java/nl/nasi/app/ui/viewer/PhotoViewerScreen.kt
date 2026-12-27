@@ -1,5 +1,7 @@
 package nl.nasi.app.ui.viewer
 
+import nl.nasi.app.ui.cast.CastButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,6 +70,12 @@ fun PhotoViewerScreen(path: NasPath, origin: Origin) {
 private fun Photos(photos: List<NasEntry>, start: Int, bars: Boolean, onTap: () -> Unit) {
     val pager = rememberPagerState(initialPage = start) { photos.size }
     var zoomed by remember { mutableStateOf(false) }
+    // Op de tv staat steeds de foto die hier in beeld is.
+    val cast = LocalContainer.current.cast
+    val casting by cast.state.collectAsStateWithLifecycle()
+    LaunchedEffect(casting.connected, pager.currentPage) {
+        if (casting.connected) cast.showPhoto(photos[pager.currentPage])
+    }
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pager,
@@ -100,6 +108,7 @@ private fun ViewerBar(photo: NasEntry, count: String) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        CastButton(tint = Color.White)
         IconButton(onClick = { actions.download(listOf(photo)) }) {
             Icon(Icons.Rounded.Download, "Downloaden", tint = Color.White)
         }

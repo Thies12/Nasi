@@ -34,7 +34,10 @@ fun HeroBanner(hero: Hero, onPlay: () -> Unit) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Niet hoger dan een flink deel van het scherm, ook liggend.
-        val height = min(maxWidth * 0.62f, screenHeight * 0.55f).coerceAtLeast(220.dp)
+        // Op een telefoon klein genoeg dat de eerste rij zonder schuiven te zien is.
+        val wide = maxWidth >= 600.dp
+        val height = if (wide) min(maxWidth * 0.4f, screenHeight * 0.45f) else min(maxWidth * 0.55f, screenHeight * 0.3f)
+            .coerceAtLeast(190.dp)
         Box(Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "Openen", onClick = onPlay)) {
             Thumbnail(hero.entry, Modifier.fillMaxSize())
             // Het donkere vlak hoort bij de tekst: zo blijft het plaatje erboven helder.
@@ -51,7 +54,7 @@ fun HeroBanner(hero: Hero, onPlay: () -> Unit) {
             ) {
                 Text(hero.label, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
                 Text(
-                    hero.entry.name.substringBeforeLast('.'),
+                    hero.title,
                     style = MaterialTheme.typography.headlineMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

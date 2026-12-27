@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.panel
 
+import nl.nasi.app.ui.common.computed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Movie
@@ -59,39 +62,45 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, onNavigate:
     val active = transfers.count { it.state == TransferState.WAITING || it.state == TransferState.RUNNING }
     val roots = account?.roots.orEmpty()
     LaunchedEffect(folder) { if (folder != null) tree.reveal(folder) }
+    val rows = computed("tree-panel", roots, state) { treeRows(roots, state) }.orEmpty()
 
-    LazyColumn(
+    Column(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
     ) {
-        item { Title(account?.user.orEmpty()) }
-        item { Entry("Start", Icons.Rounded.Home, route == Routes.START) { onNavigate(Routes.START) } }
-        item { Entry("Video's", Icons.Rounded.Movie, route == Routes.VIDEOS) { onNavigate(Routes.VIDEOS) } }
-        item { Entry("Foto's", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS) { onNavigate(Routes.PHOTOS) } }
-        item { Entry("Muziek", Icons.Rounded.LibraryMusic, route == Routes.MUSIC) { onNavigate(Routes.MUSIC) } }
-        item { Heading("Mappen") }
-        items(treeRows(roots, state), key = { it.key }) { row ->
-            when (row) {
-                is TreeRow.Folder -> FolderRow(
-                    row = row,
-                    name = row.path.displayName(account),
-                    isCurrent = row.path == folder,
-                    isShared = row.path == account?.sharedRoot,
-                    onToggle = { tree.toggle(row.path) },
-                    onOpen = { onNavigate(Routes.folder(row.path)) },
-                )
-                is TreeRow.Failed -> StatusRow(row) { tree.load(row.parent) }
-                else -> StatusRow(row) {}
+        LazyColumn(Modifier.weight(1f)) {
+            item { Title(account?.user.orEmpty()) }
+            item { Entry("Start", Icons.Rounded.Home, route == Routes.START) { onNavigate(Routes.START) } }
+            item {
+                Entry("Zoeken", Icons.Rounded.Search, route == Routes.SEARCH) { onNavigate(Routes.SEARCH_ALL) }
+            }
+            item { Entry("Bibliotheek", Icons.Rounded.CollectionsBookmark, route == Routes.LIBRARY) { onNavigate(Routes.LIBRARY) } }
+            item { Entry("Video's", Icons.Rounded.Movie, route == Routes.VIDEOS) { onNavigate(Routes.videos()) } }
+            item { Entry("Foto's", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS) { onNavigate(Routes.photos()) } }
+            item { Entry("Muziek", Icons.Rounded.LibraryMusic, route == Routes.MUSIC) { onNavigate(Routes.music()) } }
+            item { Heading("Mappen") }
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is TreeRow.Folder -> FolderRow(
+                        row = row,
+                        name = row.path.displayName(account),
+                        isCurrent = row.path == folder,
+                        isShared = row.path == account?.sharedRoot,
+                        onToggle = { tree.toggle(row.path) },
+                        onOpen = { onNavigate(Routes.folder(row.path)) },
+                    )
+                    is TreeRow.Failed -> StatusRow(row) { tree.load(row.parent) }
+                    else -> StatusRow(row) {}
+                }
             }
         }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-        item {
-            Entry("Overdracht", Icons.Rounded.SwapVert, route == Routes.TRANSFERS, active) { onNavigate(Routes.TRANSFERS) }
-        }
-        item { Entry("Instellingen", Icons.Rounded.Settings, route == Routes.SETTINGS) { onNavigate(Routes.SETTINGS) } }
-        item { Spacer(Modifier.height(8.dp)) }
+        // Altijd in beeld, hoe lang de mappenboom ook is.
+        HorizontalDivider()
+        Entry("Overdracht", Icons.Rounded.SwapVert, route == Routes.TRANSFERS, active) { onNavigate(Routes.TRANSFERS) }
+        Entry("Instellingen", Icons.Rounded.Settings, route == Routes.SETTINGS) { onNavigate(Routes.SETTINGS) }
+        Spacer(Modifier.height(8.dp))
     }
 }
 

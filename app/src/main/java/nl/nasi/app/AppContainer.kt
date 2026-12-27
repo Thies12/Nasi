@@ -1,5 +1,19 @@
 package nl.nasi.app
 
+import kotlinx.coroutines.flow.transform
+import nl.nasi.app.data.media.tagPermit
+import nl.nasi.app.data.media.readTrackTags
+import nl.nasi.app.data.library.buildCatalog
+import nl.nasi.app.data.library.Library
+import nl.nasi.app.data.index.TagStore
+import nl.nasi.app.data.index.TagIndexer
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.delay
+import nl.nasi.app.cast.CastManager
 import android.content.Context
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +43,9 @@ import nl.nasi.app.data.transfer.TransferManager
 import nl.nasi.app.data.transfer.TransferState
 import nl.nasi.app.data.update.UpdateManager
 import nl.nasi.app.playback.MusicController
+import nl.nasi.app.ui.start.StartStabilizer
+
+private const val PUBLISH_EVERY_MS = 2_000L
 
 /** Alle onderdelen van de app op één plek. */
 class AppContainer(context: Context) {
@@ -39,6 +56,7 @@ class AppContainer(context: Context) {
     val progressStore = ProgressStore(app)
     val uiPrefs = UiPrefs(app)
     val music = MusicController(app)
+    val cast = CastManager(app, { client }, music, progressStore)
     private val indexStore = IndexStore(app.filesDir)
 
     private val currentAccount = MutableStateFlow(accountStore.load())
@@ -53,7 +71,41 @@ class AppContainer(context: Context) {
     val openFile = OpenFile(app) { client }
     val imageLoader: ImageLoader = createNasImageLoader(app) { client }
     val dataSourceFactory = NasDataSourceFactory { client }
-    val mediaIndex = MediaIndexer(scope, indexStore) { client }
+    val mediaIndex = MediaIndexer(scope, indexStore) { client?.let { ScanSource(it.account, it::list) } }
+    val startRows = StartStabilizer()
+
+    /** Waar als er een video speelt; dan wordt er op de achtergrond niets gelezen. */
+    @Volatile
+    var videoBusy = false
+
+    @Volatile
+    private var transferring = false
+
+    val tags = TagIndexer(
+        scope,
+        TagStore(app.filesDir),
+        permit = {
+            tagPermit(app, uiPrefs.readTags.value, videoBusy || transferring || music.state.value.isPlaying)
+        },
+        read = { readTrackTags(requireClient(), it) },
+    )
+
+    /** De index geordend voor bladeren en zoeken. Hooguit eens per twee seconden, en alleen bij verschil. */
+    val library: StateFlow<Library> = combine(mediaIndex.index, tags.tags) { index, known -> index to known }
+        .distinctUntilChanged { old, new ->
+            old.first?.items == new.first?.items && old.first?.folders == new.first?.folders && old.second == new.second
+        }
+        .conflate()
+        .transform {
+            emit(it)
+            // Zonder index (opstarten, uitloggen) niet wachten op de volgende.
+            if (it.first != null) delay(PUBLISH_EVERY_MS)
+        }
+        .scan(Library()) { previous, (index, known) ->
+            Library(buildCatalog(index, known).reusing(previous.catalog))
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, Library())
 
     val updates = UpdateManager(app, scope, BuildConfig.UPDATE_API, BuildConfig.VERSION_NAME)
 
@@ -61,6 +113,28 @@ class AppContainer(context: Context) {
         mediaIndex.load(currentAccount.value)
         transferManager.resume()
         refreshIndexAfterUploads()
+        keepTagsUpToDate()
+    }
+
+    /** Nieuwe nummers aanmelden, en af en toe kijken of er nu wel gelezen mag worden. */
+    private fun keepTagsUpToDate() {
+        scope.launch(Dispatchers.IO) {
+            mediaIndex.index.collect { index ->
+                val account = currentAccount.value
+                if (index != null && account != null) tags.update(account, index.items)
+            }
+        }
+        scope.launch {
+            transferManager.transfers.collect { list ->
+                transferring = list.any { it.state == TransferState.RUNNING }
+            }
+        }
+        scope.launch {
+            while (true) {
+                delay(30_000)
+                tags.resume()
+            }
+        }
     }
 
     /** Nieuwe bestanden moeten ook op Start en in de overzichten komen. */
@@ -116,9 +190,14 @@ class AppContainer(context: Context) {
 
     /** Stopt de overdrachten en wist alles van deze persoon. */
     suspend fun signOut() = withContext(Dispatchers.IO) {
-        withContext(Dispatchers.Main) { music.stop() }
+        withContext(Dispatchers.Main) {
+            cast.disconnect()
+            music.stop()
+        }
         transferManager.cancelAll()
         mediaIndex.clear()
+        tags.clear()
+        uiPrefs.clearSearches()
         val old = client
         client = null
         currentAccount.value = null
@@ -139,7 +218,13 @@ class AppContainer(context: Context) {
 
     private fun clearCache() {
         imageLoader.memoryCache?.clear()
-        imageLoader.diskCache?.clear()
+        imageLoader.diskCache?.let { cache ->
+            cache.clear()
+            // Na een harde stop kunnen er miniaturen zijn die niet meer in de administratie staan.
+            cache.directory.toFile().listFiles()
+                ?.filterNot { it.name.startsWith("journal") }
+                ?.forEach { it.delete() }
+        }
         openFile.clear()
     }
 }

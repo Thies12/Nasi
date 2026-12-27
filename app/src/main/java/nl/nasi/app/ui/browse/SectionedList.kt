@@ -1,0 +1,103 @@
+package nl.nasi.app.ui.browse
+
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
+/** Seint als iemand het tabblad waar hij al is nog eens aantikt. */
+val LocalScrollTop = compositionLocalOf<Flow<Unit>> { emptyFlow() }
+
+/** Regels onder elkaar, of tegels van minstens [tile] breed. */
+data class ListLayout(val tile: Dp? = null, val ratio: Float = 1f, val titles: Boolean = true)
+
+/** De plek (in de lijst) van elk kopje, om erheen te springen. [before] is wat er boven de groepen staat. */
+fun headerPositions(sections: List<Section>, columns: Int, before: Int): List<Pair<String, Int>> {
+    var at = before
+    return sections.map { section ->
+        val here = section.label to at
+        at += (if (section.header != null) 1 else 0) + (section.items.size + columns - 1) / columns
+        here
+    }
+}
+
+/** Lange lijst met kopjes die blijven staan en een schuifbalk met letter of datum. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SectionedList(
+    sections: List<Section>,
+    layout: ListLayout,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    top: List<@Composable () -> Unit> = emptyList(),
+    onColumns: (Int) -> Unit = {},
+    extra: LazyListScope.() -> Unit = {},
+) {
+    val scrollTop = LocalScrollTop.current
+    LaunchedEffect(scrollTop) { scrollTop.collect { state.animateScrollToItem(0) } }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val gap = if (layout.titles) 12.dp else 4.dp
+        val columns = layout.tile?.let { ((maxWidth - 24.dp + gap) / (it + gap)).toInt().coerceAtLeast(2) } ?: 1
+        LaunchedEffect(columns) { onColumns(columns) }
+        val positions = remember(sections, columns, top.size) { headerPositions(sections, columns, top.size) }
+        val grid = remember(sections, columns) { sections.map { it.items.chunked(columns) } }
+        LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            top.forEachIndexed { index, content -> item(key = "top$index") { content() } }
+            sections.forEachIndexed { at, section ->
+                if (section.header != null) stickyHeader(key = "h:${section.header}") { Header(section.header) }
+                if (layout.tile == null) {
+                    items(section.items.size, key = { section.items[it].key }) { ItemRow(section.items[it]) }
+                } else {
+                    val rows = grid[at]
+                    items(rows.size, key = { rows[it].first().key }) { index ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = gap / 2),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            rows[index].forEach { ItemTile(it, layout.ratio, Modifier.weight(1f), layout.titles) }
+                            repeat(columns - rows[index].size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+            extra()
+        }
+        FastScroller(state, { at -> positions.lastOrNull { it.second <= at }?.first.orEmpty() }, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun Header(text: String) {
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        Text(
+            text,
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}

@@ -5,8 +5,14 @@ te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
 
 ## Wat de app doet
 
-- Verkenner links: je eigen map en (als die er is) de gezamenlijke map, uitklapbaar.
-- Start met grote beelden en rijen, plus overzichten voor video's, foto's (per maand) en muziek.
+- Zoeken in alles (of in één map): titels, artiesten, albums, series, mappen en documenten, ook met een
+  tikfout of zonder accenten.
+- Telefoon: onderaan Start, Zoeken, Bibliotheek en Mappen. Tablet: een vast paneel links met de mappenboom.
+- Muziek op artiest, album en nummer; video's als films, series (per seizoen, met volgende aflevering) en
+  eigen video's; foto's als tijdlijn of per map. Lange lijsten hebben kopjes en een schuifbalk met letter of
+  maand.
+- Titels, series en albums komen uit mappen en bestandsnamen; muziekinfo uit de bestanden vult dat later
+  rustig aan (uit te zetten). Er wordt niets op internet opgezocht.
 - Foto's bekijken en inzoomen, video's verder kijken waar je was, muziek die doorspeelt met het scherm uit.
 - Andere bestanden openen in een andere app.
 - Uploaden (ook veel tegelijk), nieuwe map maken en downloaden naar Downloads/Nasi.
@@ -75,6 +81,10 @@ Updates testen kan met een eigen nepserver in een debugversie:
 
 - Welke formaten spelen hangt af van het apparaat (bijvoorbeeld sommige AVI- of HEVC-video's).
 - Losse ondertitelbestanden worden niet geladen; sporen in het videobestand zelf wel.
-- Het overzicht zoekt tot 10 mappen diep, 3000 mappen en 20000 bestanden.
+- Het overzicht zoekt tot 10 mappen diep, 5000 mappen, 30.000 foto's, video's en nummers en 10.000 andere
+  bestanden. Het leest alleen mapinhoud; de mappen zelf werken altijd direct, ook buiten het overzicht.
+- Bij een volgende ronde worden mappen zonder submappen overgeslagen als hun datum gelijk is. Een bestand
+  dat onder dezelfde naam vervangen wordt, ziet het overzicht pas als de map geopend wordt of via
+  "Opnieuw zoeken naar bestanden".
 - Valt de verbinding precies tijdens een upload weg, dan kan een verborgen `.nasi-*.part` achterblijven.
 - Grote uploads lopen via WorkManager; Android beperkt hoe lang dat in de achtergrond mag.

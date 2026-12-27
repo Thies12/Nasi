@@ -32,15 +32,20 @@ class TreeViewModel(private val container: AppContainer, private val saved: Save
     val state: StateFlow<TreeState> = mutable.asStateFlow()
 
     init {
-        saved.get<Array<String>>(KEY)?.forEach { expand(NasPath.parse(it)) }
+        val earlier = saved.get<Array<String>>(KEY)
+        if (earlier != null) earlier.forEach { expand(NasPath.parse(it)) } else expandRoots()
         // Na uitloggen of een ander account niets van de vorige bewaren.
         viewModelScope.launch {
             container.account.drop(1).collect {
                 mutable.value = TreeState()
                 remember()
+                expandRoots()
             }
         }
     }
+
+    /** Begin met de eerste laag open, zodat je meteen je mappen ziet. */
+    private fun expandRoots() = container.account.value?.roots.orEmpty().forEach(::expand)
 
     fun toggle(folder: NasPath) {
         if (folder in mutable.value.expanded) collapse(folder) else expand(folder)

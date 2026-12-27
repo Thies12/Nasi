@@ -16,9 +16,13 @@ interface AppActions {
     /** Null als het paneel vast in beeld staat. */
     val openMenu: (() -> Unit)?
 
+    /** Null als Zoeken al in beeld staat (paneel of onderbalk). */
+    val openSearch: (() -> Unit)?
+
     /** [siblings] is de lijst waar [entry] in staat, voor de muziekwachtrij. */
     fun open(entry: NasEntry, siblings: List<NasEntry> = listOf(entry), origin: Origin = Origin.FOLDER)
     fun openFolder(path: NasPath)
+    fun openPage(route: String)
     fun download(entries: List<NasEntry>)
     fun playMusic(songs: List<NasEntry>, start: Int = 0, shuffle: Boolean = false)
     fun showTransfers()

@@ -1,5 +1,6 @@
 package nl.nasi.app.playback
 
+import nl.nasi.app.data.library.trackOf
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -72,8 +73,16 @@ class MusicController(context: Context) {
     fun play(songs: List<NasEntry>, start: Int, shuffle: Boolean) = withController {
         if (songs.isEmpty()) return@withController
         it.shuffleModeEnabled = shuffle
-        val first = if (shuffle) songs.indices.random() else start.coerceIn(songs.indices)
-        it.setMediaItems(songs.map(::toItem), first, 0)
+        // Een wachtrij van duizenden nummers past niet door naar de speler: een stuk rond de start is genoeg.
+        val from = (start - KEPT_BEFORE).coerceIn(0, maxOf(0, songs.size - MAX_QUEUE))
+        val queue = when {
+            songs.size <= MAX_QUEUE -> songs
+            shuffle -> songs.shuffled().take(MAX_QUEUE)
+            else -> songs.subList(from, from + MAX_QUEUE)
+        }
+        val first = if (shuffle) queue.indices.random()
+        else (start - if (queue === songs) 0 else from).coerceIn(queue.indices)
+        it.setMediaItems(queue.map(::toItem), first, 0)
         it.prepare()
         it.play()
     }
@@ -102,6 +111,12 @@ class MusicController(context: Context) {
         it.play()
     }
 
+    /** Zet de speler klaar op een plek, zonder te gaan spelen. */
+    fun moveTo(index: Int, position: Long) = withController {
+        if (index < it.mediaItemCount) it.seekTo(index, position)
+        it.pause()
+    }
+
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
     fun nextRepeatMode() = withController {
@@ -128,8 +143,9 @@ class MusicController(context: Context) {
         val metadata: MediaMetadata = player.mediaMetadata
         current.value = MusicState(
             current = entry,
-            title = metadata.title?.toString() ?: entry?.name?.substringBeforeLast('.').orEmpty(),
-            artist = metadata.artist?.toString().orEmpty(),
+            // Zonder gegevens in het bestand: uit de map en de naam.
+            title = metadata.title?.toString() ?: entry?.let { trackOf(it, null).title }.orEmpty(),
+            artist = metadata.artist?.toString() ?: entry?.let { trackOf(it, null).artist }.orEmpty(),
             isPlaying = player.isPlaying,
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
@@ -160,6 +176,8 @@ class MusicController(context: Context) {
     }.getOrNull()
 
     private companion object {
+        const val MAX_QUEUE = 500
+        const val KEPT_BEFORE = 50
         const val SIZE = "size"
         const val MODIFIED = "modified"
     }

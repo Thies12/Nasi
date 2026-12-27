@@ -1,10 +1,12 @@
 package nl.nasi.app.ui.common
 
+import nl.nasi.app.ui.cast.CastButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,7 +20,13 @@ import androidx.compose.ui.text.style.TextOverflow
 /** Titelbalk met de menuknop (als het paneel dicht is) en zo nodig een terugknop. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NasiTopBar(title: String, back: Boolean = false, menu: Boolean = true, actions: @Composable RowScope.() -> Unit = {}) {
+fun NasiTopBar(
+    title: String,
+    back: Boolean = false,
+    menu: Boolean = true,
+    cast: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     val app = LocalActions.current
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
@@ -29,7 +37,11 @@ fun NasiTopBar(title: String, back: Boolean = false, menu: Boolean = true, actio
                 if (back) IconButton(onClick = app::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Terug") }
             }
         },
-        actions = actions,
+        actions = {
+            actions()
+            app.openSearch?.takeIf { menu }?.let { IconButton(onClick = it) { Icon(Icons.Rounded.Search, "Zoeken") } }
+            if (cast) CastButton()
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.background,

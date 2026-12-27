@@ -1,5 +1,9 @@
 package nl.nasi.app.ui.music
 
+import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.data.library.trackOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ListItem
@@ -15,10 +19,12 @@ import nl.nasi.app.ui.common.Thumbnail
 
 @Composable
 fun SongRow(song: NasEntry, isCurrent: Boolean, onClick: () -> Unit) {
+    val tags by LocalContainer.current.tags.tags.collectAsStateWithLifecycle()
+    val title = trackOf(song, tags[song.path.toUriString()]).title
     ListItem(
         headlineContent = {
             Text(
-                song.name.substringBeforeLast('.'),
+                title,
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

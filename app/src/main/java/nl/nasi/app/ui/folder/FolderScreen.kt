@@ -1,5 +1,8 @@
 package nl.nasi.app.ui.folder
 
+import nl.nasi.app.ui.common.computed
+import nl.nasi.app.ui.shell.Routes
+import androidx.compose.material.icons.rounded.Search
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,7 +58,8 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
     var newFolder by rememberSaveable { mutableStateOf(false) }
     var details by remember { mutableStateOf<NasEntry?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val entries = state.entries?.sortedBy(view.sort).orEmpty()
+    val sorted = state.entries?.let { found -> computed("folder", found, view.sort) { found.sortedBy(view.sort) } }
+    val entries = sorted.orEmpty()
     val selecting = state.selected.isNotEmpty()
 
     BackHandler(enabled = selecting, onBack = model::clearSelection)
@@ -95,7 +99,11 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
                     },
                 )
             } else {
-                NasiTopBar(folder.displayName(account), back = !folder.isRoot)
+                NasiTopBar(folder.displayName(account), back = !folder.isRoot, cast = true) {
+                    IconButton(onClick = { actions.openPage(Routes.searchIn(folder)) }) {
+                        Icon(Icons.Rounded.Search, "Zoek in deze map")
+                    }
+                }
             }
         },
         floatingActionButton = {
@@ -132,7 +140,7 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
             ) {
                 when {
                     state.error != null -> ErrorMessage(state.error!!, onRetry = model::load)
-                    state.entries == null -> Loading()
+                    state.entries == null || sorted == null -> Loading()
                     entries.isEmpty() -> Message(Icons.Rounded.FolderOpen, "Deze map is leeg", "Er staat hier nog niets.")
                     view.grid -> FolderGrid(entries, state.selected, events)
                     else -> FolderList(entries, state.selected, events)

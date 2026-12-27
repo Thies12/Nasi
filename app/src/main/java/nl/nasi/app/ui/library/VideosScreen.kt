@@ -1,41 +1,28 @@
 package nl.nasi.app.ui.library
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import nl.nasi.app.data.nas.FileKind
-import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.PosterCard
-import nl.nasi.app.ui.common.formatDate
+import nl.nasi.app.ui.browse.BrowsePage
+import nl.nasi.app.ui.browse.Chip
+import nl.nasi.app.ui.browse.ListLayout
+import nl.nasi.app.ui.browse.Sort
+import nl.nasi.app.ui.browse.foldersOf
+import nl.nasi.app.ui.browse.seriesItem
+import nl.nasi.app.ui.browse.videoItem
+
+private val WIDE = ListLayout(tile = 160.dp, ratio = 16f / 9f)
+
+private val CHIPS = listOf(
+    Chip("Films", { it.films }, WIDE) { catalog, _ -> catalog.films.map(::videoItem) },
+    Chip("Series", { it.series }, WIDE) { catalog, _ -> catalog.series.map(::seriesItem) },
+    Chip("Eigen video's", { it.homeVideos }, WIDE, listOf(Sort.ADDED, Sort.NAME, Sort.OPENED)) { catalog, _ ->
+        catalog.homeVideos.map(::videoItem)
+    },
+    Chip("Mappen", { listOf(it.videos, it.series) }) { catalog, account ->
+        val files = catalog.videos.map { it.entry } + catalog.series.flatMap { series -> series.episodes.map { it.entry } }
+        foldersOf(files, account, "video", "video's")
+    },
+)
 
 @Composable
-fun VideosScreen() {
-    val actions = LocalActions.current
-    LibraryScaffold("Video's", FileKind.VIDEO, Icons.Rounded.Movie) { entries, _ ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(220.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(entries.sortedByDescending { it.modified }, key = { it.path.toUriString() }) { entry ->
-                PosterCard(
-                    entry = entry,
-                    ratio = 16f / 9f,
-                    onClick = { actions.open(entry) },
-                    title = entry.name.substringBeforeLast('.'),
-                    subtitle = formatDate(entry.modified),
-                )
-            }
-        }
-    }
-}
+fun VideosScreen(initial: Int = 0) = BrowsePage("Video's", CHIPS, initial)
