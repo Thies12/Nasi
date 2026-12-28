@@ -26,8 +26,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 4
-        versionName = findProperty("nasi.versionName") as String? ?: "1.3.0"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 5
+        versionName = findProperty("nasi.versionName") as String? ?: "1.3.1"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
         // Chromecast staat aan; met -Pnasi.cast=false bouw je zonder.
         buildConfigField("boolean", "READ_ONLY", "false")
