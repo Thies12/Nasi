@@ -32,7 +32,8 @@ fun NowPlayingScreen(onRest: (Boolean) -> Unit) {
     val actions = LocalActions.current
     val state by container.music.state.collectAsStateWithLifecycle()
     val casting by container.cast.state.collectAsStateWithLifecycle()
-    val source = if (casting.connected && casting.kind == FileKind.AUDIO) CastSource(casting, container.cast)
+    val onTv = (casting.connected || casting.connecting != null) && casting.kind == FileKind.AUDIO
+    val source = if (onTv) CastSource(casting, container.cast)
     else MusicSource(state, container.music)
     val song = source.cover
     if (song == null) {

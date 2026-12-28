@@ -46,7 +46,8 @@ class ShellActions(
 
     override fun playMusic(songs: List<NasEntry>, start: Int, shuffle: Boolean) {
         if (songs.isEmpty()) return
-        if (container.cast.state.value.connected) {
+        val tv = container.cast.state.value
+        if (tv.connected || tv.connecting != null) {
             container.cast.playMusic(songs, start, shuffle = shuffle)
         } else {
             container.music.play(songs, start, shuffle)

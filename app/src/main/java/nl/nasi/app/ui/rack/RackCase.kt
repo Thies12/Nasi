@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import nl.nasi.app.ui.common.Thumbnail
 import nl.nasi.app.ui.theme.Retro
 import nl.nasi.app.ui.theme.Tint
 import nl.nasi.app.ui.theme.isNasiDark
@@ -71,7 +70,7 @@ private fun CdCase(item: RackItem, tint: Tint, geometry: RackGeometry, distance:
             }
             .background(tint.base),
     ) {
-        item.cover?.let { Thumbnail(it, Modifier.fillMaxSize()) }
+        RackCover(item, tint, geometry.width, Modifier.fillMaxSize())
     }
 }
 
@@ -99,7 +98,7 @@ private fun Tape(item: RackItem, tint: Tint, geometry: RackGeometry, distance: (
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.White).padding(2.dp)) {
-            item.cover?.let { Thumbnail(it, Modifier.fillMaxSize()) }
+            RackCover(item, tint, geometry.width, Modifier.fillMaxSize())
         }
         // De spoelen draaien mee met het bladeren.
         Canvas(Modifier.fillMaxWidth().height(strip)) { reelStrip(tint.base, -distance() * 150f) }

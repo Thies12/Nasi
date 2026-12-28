@@ -1,12 +1,6 @@
 package nl.nasi.app.ui.open
 
-import androidx.compose.foundation.layout.fillMaxHeight
 import nl.nasi.app.ui.common.isWide
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,8 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import nl.nasi.app.data.library.Track
-import nl.nasi.app.data.library.trackOf
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
@@ -67,7 +59,6 @@ import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.formatDate
 import nl.nasi.app.ui.common.formatSize
-import nl.nasi.app.ui.common.formatTime
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.shell.Routes
 import nl.nasi.app.ui.theme.Tint
@@ -75,7 +66,7 @@ import nl.nasi.app.ui.theme.tintFor
 
 private const val LONG_FOLDER = 12
 
-/** Een geopende map: vegen door de bestanden, met de titel en een grote knop eronder. */
+/** Een geopende map: een cd is een lijst met nummers; anders vegen door de bestanden met een grote knop eronder. */
 @Composable
 fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
     val tint = tintFor(folder)
@@ -85,7 +76,9 @@ fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
     BarIcons(tint.on)
     Box(Modifier.fillMaxSize().background(tint.base)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            OpenTopBar(contents.title, tint.on, actions::back) {
+            // Bij een cd staan artiest en album al groot in de kop.
+            val album = contents.files?.isNotEmpty() == true && contents.files.all { it.kind == FileKind.AUDIO }
+            OpenTopBar(if (album) "" else contents.title, tint.on, actions::back) {
                 CastButton(tint = tint.on)
                 IconButton(onClick = { actions.openPage(Routes.folder(folder)) }) {
                     Icon(Icons.AutoMirrored.Rounded.List, "Als lijst", tint = tint.on)
@@ -102,6 +95,7 @@ fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
                 files.isEmpty() -> Box(Modifier.background(MaterialTheme.colorScheme.background)) {
                     Message(Icons.Rounded.FolderOff, "Niets te zien", "In deze map staat niets om te tonen.")
                 }
+                files.all { it.kind == FileKind.AUDIO } -> AlbumPage(folder, contents.title, files, tint, arc)
                 else -> Carousel(files, tint, arc, start)
             }
         }
@@ -112,16 +106,10 @@ fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
 @Composable
 private fun Carousel(files: List<NasEntry>, tint: Tint, arc: PlayArcState, start: NasPath?) {
     val actions = LocalActions.current
-    val tags by LocalContainer.current.tags.tags.collectAsStateWithLifecycle()
     val pager = rememberPagerState(files.indexOfFirst { it.path == start }.coerceAtLeast(0)) { files.size }
     val scope = rememberCoroutineScope()
     val current = pager.currentPage.coerceIn(files.indices)
     val entry = files[current]
-    val tracks = remember(files, tags) {
-        if (files.all { it.kind == FileKind.AUDIO }) files.map { trackOf(it, tags[it.path.toUriString()]) } else emptyList()
-    }
-    // Eén album betekent overal dezelfde hoes: dan helpt een nummerlijst.
-    val oneAlbum = tracks.size > 1 && tracks.distinctBy { it.album }.size == 1
 
     val open: (Int, Boolean) -> Unit = { index, shuffle ->
         val chosen = files[index]
@@ -141,14 +129,14 @@ private fun Carousel(files: List<NasEntry>, tint: Tint, arc: PlayArcState, start
         val width = if (wide) maxWidth / 2 else maxWidth
         val cards = @Composable { modifier: Modifier ->
             if (roomy) {
-                RoomyCards(files, pager, oneAlbum, modifier) { open(it, false) }
+                RoomyCards(files, pager, modifier) { open(it, false) }
             } else {
                 Cards(files, pager, width * 0.16f, modifier) { open(it, false) }
             }
         }
         val details = @Composable { modifier: Modifier ->
             Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                Details(entry, tracks.getOrNull(current), "${current + 1} van ${files.size}", tint)
+                Details(entry, "${current + 1} van ${files.size}", tint)
                 Buttons(entry, tint, onMain = { open(current, false) }, onShuffle = { open(current, true) })
                 if (files.size > LONG_FOLDER) {
                     Slider(
@@ -165,31 +153,21 @@ private fun Carousel(files: List<NasEntry>, tint: Tint, arc: PlayArcState, start
                 }
             }
         }
-        val list = @Composable { modifier: Modifier ->
-            TrackList(tracks, current, tint, modifier, grow = roomy) { scope.launch { pager.animateScrollToPage(it) } }
-        }
         if (roomy) {
-            // De hoes groot met de titel eronder; de nummers ernaast over de volle hoogte.
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1.2f).fillMaxSize()) {
-                    cards(Modifier.weight(1f).fillMaxWidth())
-                    details(Modifier.fillMaxWidth())
-                }
-                if (oneAlbum) list(Modifier.weight(1f).fillMaxHeight())
+            // De hoes groot met de titel eronder.
+            Column(Modifier.fillMaxSize()) {
+                cards(Modifier.weight(1f).fillMaxWidth())
+                details(Modifier.fillMaxWidth())
             }
         } else if (wide) {
             Row(Modifier.fillMaxSize()) {
                 cards(Modifier.weight(1f).fillMaxSize())
-                Column(Modifier.weight(1f).fillMaxSize()) {
-                    if (oneAlbum) list(Modifier.weight(1f))
-                    details(if (oneAlbum) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                }
+                details(Modifier.weight(1f).fillMaxSize())
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 cards(Modifier.weight(1f).fillMaxWidth())
                 details(Modifier.fillMaxWidth())
-                if (oneAlbum && this@BoxWithConstraints.maxHeight >= 560.dp) list(Modifier.weight(0.6f))
             }
         }
     }
@@ -222,29 +200,13 @@ private fun Cards(files: List<NasEntry>, pager: PagerState, side: Dp, modifier: 
     }
 }
 
-/** Met een lijst ernaast vult de hoes de hoogte; zonder lijst staan er meer kaarten in beeld. */
+/** Op een groot scherm staan er meer kaarten in beeld. */
 @Composable
-private fun RoomyCards(
-    files: List<NasEntry>,
-    pager: PagerState,
-    listed: Boolean,
-    modifier: Modifier,
-    onOpen: (Int) -> Unit,
-) {
+private fun RoomyCards(files: List<NasEntry>, pager: PagerState, modifier: Modifier, onOpen: (Int) -> Unit) {
     BoxWithConstraints(modifier) {
-        val page = if (listed) minOf(maxHeight - 32.dp, maxWidth * 0.76f) else maxWidth * 0.5f
-        val faded = if (listed) Modifier.fadedSides() else Modifier
-        Cards(files, pager, (maxWidth - page) / 2, Modifier.fillMaxSize().then(faded), onOpen)
+        Cards(files, pager, maxWidth * 0.25f, Modifier.fillMaxSize(), onOpen)
     }
 }
-
-/** De buren lopen aan de randen weg in plaats van hard afgesneden te worden. */
-private fun Modifier.fadedSides(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
-        val stops = arrayOf(0f to Color.Transparent, 0.14f to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent)
-        drawRect(Brush.horizontalGradient(*stops), blendMode = BlendMode.DstIn)
-    }
 
 private fun actionLabel(entry: NasEntry): String = when (entry.kind) {
     FileKind.AUDIO, FileKind.VIDEO -> "Afspelen"
@@ -253,15 +215,11 @@ private fun actionLabel(entry: NasEntry): String = when (entry.kind) {
 }
 
 @Composable
-private fun Details(entry: NasEntry, track: Track?, count: String, tint: Tint) {
+private fun Details(entry: NasEntry, count: String, tint: Tint) {
     val date = entry.modified.takeIf { it > 0 }?.let(::formatDate)
-    val info = if (track != null) {
-        listOfNotNull(track.artist, track.durationMs?.let(::formatTime))
-    } else {
-        listOfNotNull(date, entry.size.takeIf { it > 0 }?.let(::formatSize))
-    }.joinToString(" · ")
+    val info = listOfNotNull(date, entry.size.takeIf { it > 0 }?.let(::formatSize)).joinToString(" · ")
     Text(
-        track?.title ?: entry.name.substringBeforeLast('.'),
+        entry.name.substringBeforeLast('.'),
         Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         color = tint.on,
         style = MaterialTheme.typography.headlineLarge,

@@ -7,6 +7,7 @@ import nl.nasi.app.data.library.Track
 import nl.nasi.app.data.library.UNKNOWN_ARTIST
 import nl.nasi.app.data.library.VARIOUS_ARTISTS
 import nl.nasi.app.data.library.Video
+import nl.nasi.app.data.library.isDiscFolder
 import nl.nasi.app.data.library.nextEpisode
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
@@ -18,7 +19,10 @@ import nl.nasi.app.ui.home.homeShelves
 
 private const val SERIES_KEY = "serie:"
 
-/** Eén cd of videoband in de bak. [jump] is waarop je per letter springt. */
+/**
+ * Eén cd of videoband in de bak. [title] is de kop (bij muziek de artiest), [subtitle] de regel eronder (het
+ * album) en [detail] wat er nog bij staat. [jump] is waarop je per letter springt.
+ */
 data class RackItem(
     val key: String,
     val title: String,
@@ -28,6 +32,7 @@ data class RackItem(
     val files: List<NasEntry>,
     val folder: NasPath,
     val jump: String,
+    val detail: String = "",
 )
 
 /** Alles van één share voor de bak, op volgorde. */
@@ -52,15 +57,19 @@ private fun discs(catalog: Catalog, share: String): List<RackItem> {
     return homeShelves(catalog, share, HomeKind.MUSIC)
         .flatMap { it.items }
         .map { disc(it, it.files.mapNotNull { file -> tracks[file.path] }) }
-        .sortedWith(compareBy<RackItem, String>(NaturalOrder) { it.jump }.thenBy(NaturalOrder) { it.title })
+        .sortedWith(compareBy<RackItem, String>(NaturalOrder) { it.jump }.thenBy(NaturalOrder) { it.subtitle.ifEmpty { it.title } })
 }
 
 private fun disc(item: FolderItem, tracks: List<Track>): RackItem {
     val artist = artistOf(tracks)
+    val album = albumTitle(item.path.name, item.title, tracks)
+    // Mensen zoeken op artiest; zonder artiest is het album de kop.
+    val unknown = artist == UNKNOWN_ARTIST
     return RackItem(
         key = item.path.toUriString(),
-        title = item.title,
-        subtitle = "$artist · ${counted(item.count, "nummer", "nummers")}",
+        title = if (unknown) album else artist,
+        subtitle = if (unknown) "" else album,
+        detail = counted(item.count, "nummer", "nummers"),
         cover = item.preview.firstOrNull(),
         colorPath = item.path,
         files = item.files,
@@ -69,7 +78,13 @@ private fun disc(item: FolderItem, tracks: List<Track>): RackItem {
     )
 }
 
-private fun artistOf(tracks: List<Track>): String {
+/** De albumtitel als alle nummers dezelfde hebben, met "CD1" erbij voor een schijfmap; anders de mapnaam. */
+internal fun albumTitle(folderName: String, folderTitle: String, tracks: List<Track>): String {
+    val album = tracks.map { it.album }.distinct().singleOrNull() ?: return folderTitle
+    return if (isDiscFolder(folderName) && album != folderName) "$album · $folderName" else album
+}
+
+internal fun artistOf(tracks: List<Track>): String {
     tracks.firstNotNullOfOrNull { it.albumArtist }?.let { return it }
     val names = tracks.mapNotNull { it.artist }.distinct()
     return when (names.size) {

@@ -2,10 +2,11 @@ package nl.nasi.app.ui.panel
 
 import androidx.compose.animation.animateColorAsState
 import nl.nasi.app.ui.shell.barSpec
-import androidx.compose.foundation.shape.CircleShape
 import nl.nasi.app.ui.shell.Tab
 import nl.nasi.app.ui.shell.tabOf
+import nl.nasi.app.ui.theme.TEXT_CONTRAST
 import nl.nasi.app.ui.theme.Tint
+import nl.nasi.app.ui.theme.readable
 import nl.nasi.app.ui.common.computed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
@@ -58,9 +61,11 @@ import nl.nasi.app.ui.common.displayName
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.shell.Routes
 
+private const val FAINT = 0.1f
+
 /**
  * Het paneel links: menu en mappenboom. [tab] is gegeven als het paneel de onderbalk vervangt;
- * [playing] is dan de kleur van wat er speelt, voor het gekozen onderdeel.
+ * [playing] is dan de kleur van wat er speelt, voor het accent van het gekozen onderdeel.
  */
 @Composable
 fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? = null, playing: Tint? = null, onNavigate: (String) -> Unit) {
@@ -85,8 +90,8 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? =
             item { HomeEntry(Tab.FILM, Icons.Rounded.Movie, route, tab, playing, onNavigate) }
             item { HomeEntry(Tab.FILES, Icons.Rounded.Folder, route, tab, playing, onNavigate) }
             item {
-                val tint = Tab.FILES.tint.takeIf { tab != null }
-                Entry("Foto's per maand", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS, tint = tint) {
+                val accent = Tab.FILES.tint.base.takeIf { tab != null }
+                Entry("Foto's per maand", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS, accent = accent) {
                     onNavigate(Routes.photos())
                 }
             }
@@ -109,9 +114,9 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? =
         // Altijd in beeld, hoe lang de mappenboom ook is.
         HorizontalDivider()
         val backupRoutes = listOf(Routes.BACKUP, Routes.BACKUP_REVIEW, Routes.BACKUP_TRASH)
-        Entry("Fotoback-up", Icons.Rounded.Backup, route in backupRoutes, tint = Tab.FILES.tint.takeIf { tab != null }) { onNavigate(Routes.BACKUP) }
-        Entry("Overdracht", Icons.Rounded.SwapVert, route == Routes.TRANSFERS, active, Tab.MUSIC.tint.takeIf { tab != null }) { onNavigate(Routes.TRANSFERS) }
-        Entry("Instellingen", Icons.Rounded.Settings, route == Routes.SETTINGS, tint = Tab.FILM.tint.takeIf { tab != null }) { onNavigate(Routes.SETTINGS) }
+        Entry("Fotoback-up", Icons.Rounded.Backup, route in backupRoutes, accent = Tab.FILES.tint.base.takeIf { tab != null }) { onNavigate(Routes.BACKUP) }
+        Entry("Overdracht", Icons.Rounded.SwapVert, route == Routes.TRANSFERS, active, Tab.MUSIC.tint.base.takeIf { tab != null }) { onNavigate(Routes.TRANSFERS) }
+        Entry("Instellingen", Icons.Rounded.Settings, route == Routes.SETTINGS, accent = Tab.FILM.tint.base.takeIf { tab != null }) { onNavigate(Routes.SETTINGS) }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -120,14 +125,13 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? =
 private fun HomeEntry(entry: Tab, icon: ImageVector, route: String?, tab: Tab?, playing: Tint?, onNavigate: (String) -> Unit) {
     // Vervangt het paneel de onderbalk, dan blijft het onderdeel ook gekozen op de schermen eronder.
     val selected = if (tab == null) route == entry.route else tabOf(route) == entry && route != Routes.PHOTOS
-    var tint = entry.tint.takeIf { tab != null }
-    if (tint != null) {
-        // Dezelfde pil als in de onderbalk.
-        val base by animateColorAsState(playing?.second ?: tint.base, barSpec(), label = "pil")
-        val on by animateColorAsState(playing?.onSecond ?: tint.on, barSpec(), label = "op pil")
-        tint = Tint(base, on, tint.second, tint.onSecond)
+    var accent: Color? = null
+    if (tab != null) {
+        // Dezelfde kleur als het lijntje in de onderbalk.
+        val animated by animateColorAsState(playing?.second ?: entry.tint.base, barSpec(), label = "accent")
+        accent = animated
     }
-    Entry(entry.kind.label, icon, selected, tint = tint) { onNavigate(entry.route) }
+    Entry(entry.kind.label, icon, selected, accent = accent) { onNavigate(entry.route) }
 }
 
 @Composable
@@ -152,35 +156,33 @@ private fun Heading(text: String) {
     )
 }
 
+/** Gekozen is rustig: een heel licht vlak met pictogram en tekst in de accentkleur. */
 @Composable
 private fun Entry(
     label: String,
     icon: ImageVector,
     selected: Boolean,
     count: Int = 0,
-    tint: Tint? = null,
+    accent: Color? = null,
     onClick: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val wanted = accent ?: colors.primary
+    // Leesbaar op het paneel met het lichte vlak erover.
+    val under = wanted.copy(alpha = FAINT).compositeOver(colors.surfaceContainerLowest)
+    val shown = readable(wanted, under, colors.onSurface, TEXT_CONTRAST)
     NavigationDrawerItem(
-        label = { Text(label) },
+        label = { Text(label, fontWeight = if (selected) FontWeight.Bold else null) },
         selected = selected,
         onClick = onClick,
         icon = { Icon(icon, null) },
-        badge = if (count > 0) ({ Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$count") } }) else null,
-        shape = if (tint == null) MaterialTheme.shapes.medium else CircleShape,
+        badge = if (count > 0) ({ Badge(containerColor = colors.primary) { Text("$count") } }) else null,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.padding(horizontal = 8.dp),
-        colors = if (tint == null) {
-            NavigationDrawerItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.primary,
-                selectedTextColor = MaterialTheme.colorScheme.primary,
-            )
-        } else {
-            NavigationDrawerItemDefaults.colors(
-                selectedContainerColor = tint.base,
-                selectedIconColor = tint.on,
-                selectedTextColor = tint.on,
-                selectedBadgeColor = tint.on,
-            )
-        },
+        colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = wanted.copy(alpha = FAINT),
+            selectedIconColor = shown,
+            selectedTextColor = shown,
+        ),
     )
 }

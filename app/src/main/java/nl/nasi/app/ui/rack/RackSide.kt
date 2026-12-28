@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,8 +78,17 @@ internal fun RackSide(
 @Composable
 private fun SideHead(item: RackItem, tint: Tint, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(item.title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(item.subtitle, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            item.title,
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (item.subtitle.isNotEmpty()) {
+            Text(item.subtitle, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (item.detail.isNotEmpty()) Text(item.detail, style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = onPlay,
@@ -129,10 +139,15 @@ private fun Contents(item: RackItem, modifier: Modifier, onPlayFrom: (Int) -> Un
 private fun ContentRow(entry: NasEntry, number: Int, title: String?, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Afspelen", onClick = onClick)
-            .heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("$number", Modifier.width(36.dp), style = MaterialTheme.typography.labelLarge)
-        Text(title ?: entry.name.substringBeforeLast('.'), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("$number", Modifier.widthIn(min = 36.dp).padding(end = 8.dp), style = MaterialTheme.typography.labelLarge)
+        Text(
+            title ?: entry.name.substringBeforeLast('.'),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

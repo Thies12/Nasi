@@ -2,6 +2,8 @@ package nl.nasi.app
 
 import kotlinx.coroutines.flow.transform
 import nl.nasi.app.data.media.tagPermit
+import nl.nasi.app.data.media.CoverPreviews
+import nl.nasi.app.data.index.TagPermit
 import nl.nasi.app.data.media.readTrackTags
 import nl.nasi.app.data.library.buildCatalog
 import nl.nasi.app.data.library.Library
@@ -85,6 +87,9 @@ class AppContainer(context: Context) {
     @Volatile
     private var transferring = false
 
+    /** Voorproefjes van alle hoezen voor de bak. */
+    val coverPreviews = CoverPreviews(images) { mayReadCovers() }
+
     val tags = TagIndexer(
         scope,
         TagStore(app.filesDir),
@@ -156,6 +161,12 @@ class AppContainer(context: Context) {
                 .drop(2)
                 .collect { (before, now) -> if (now > before) mediaIndex.refresh() }
         }
+    }
+
+    /** Hoezen op de achtergrond halen mag onder dezelfde voorwaarden als muziekgegevens, en niet bij tv kijken. */
+    private fun mayReadCovers(): Boolean {
+        val busy = videoBusy || transferring || music.state.value.isPlaying || cast.state.value.isPlaying
+        return client != null && tagPermit(app, true, busy) == TagPermit.ALL
     }
 
     fun requireClient(): NasClient =
@@ -230,6 +241,7 @@ class AppContainer(context: Context) {
 
     private fun clearCache() {
         images.clear()
+        coverPreviews.clear()
         openFile.clear()
     }
 }

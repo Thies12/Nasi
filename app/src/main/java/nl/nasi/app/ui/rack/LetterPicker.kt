@@ -147,7 +147,7 @@ private fun PickerContent(
     onPick: (Int) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val search = remember(items) { RackSearch(items.map { listOf(it.title, it.jump, it.subtitle) }) }
+    val search = remember(items) { RackSearch(items.map { listOf(it.title, it.jump, it.subtitle, it.detail) }) }
     val found = remember(search, query) { search.find(query) }
     val first = remember(letters) { firstPerLetter(letters) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -227,7 +227,8 @@ private fun Found(items: List<RackItem>, found: List<Int>, modifier: Modifier, o
                 else Box(cover.background(MaterialTheme.colorScheme.surfaceContainerHigh))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(item.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val under = listOf(item.subtitle, item.detail).filter { it.isNotEmpty() }.joinToString(" · ")
+                    Text(under, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

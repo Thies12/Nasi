@@ -37,7 +37,7 @@ fun CastControls(state: CastState, tint: Tint, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.kind == null) {
-            Text("Kies een video, foto of nummer om op de tv te zien.", color = tint.on, textAlign = TextAlign.Center)
+            Text("Kies een nummer, film of foto.", color = tint.on, textAlign = TextAlign.Center)
         } else {
             Text(
                 state.title,

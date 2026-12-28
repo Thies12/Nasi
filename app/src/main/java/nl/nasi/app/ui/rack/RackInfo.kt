@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,20 +34,21 @@ fun RackInfo(item: RackItem, compact: Boolean, onOpen: () -> Unit, onPlay: () ->
             item.title,
             color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (compact) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Subtitle(item, Modifier.weight(1f))
+                Lines(item, Modifier.weight(1f), Alignment.Start)
                 OutlinedButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text("Openen") }
                 FilledIconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.PlayArrow, "Afspelen")
                 }
             }
         } else {
-            Subtitle(item, Modifier)
+            Lines(item, Modifier, Alignment.CenterHorizontally)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedButton(onClick = onOpen, modifier = Modifier.heightIn(min = 52.dp)) { Text("Openen") }
                 Button(onClick = onPlay, modifier = Modifier.heightIn(min = 52.dp)) {
@@ -58,13 +60,21 @@ fun RackInfo(item: RackItem, compact: Boolean, onOpen: () -> Unit, onPlay: () ->
     }
 }
 
+/** Onder de kop: bij muziek het album met het aantal nummers eronder. */
 @Composable
-private fun Subtitle(item: RackItem, modifier: Modifier) {
-    Text(
-        item.subtitle,
-        modifier,
-        color = MaterialTheme.colorScheme.onBackground,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
+private fun Lines(item: RackItem, modifier: Modifier, align: Alignment.Horizontal) {
+    Column(modifier, horizontalAlignment = align) {
+        val color = MaterialTheme.colorScheme.onBackground
+        if (item.subtitle.isNotEmpty()) {
+            Text(
+                item.subtitle,
+                color = color,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = if (align == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (item.detail.isNotEmpty()) Text(item.detail, color = color, style = MaterialTheme.typography.bodyMedium)
+    }
 }

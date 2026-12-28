@@ -35,6 +35,9 @@ data class Artist(val key: String, val name: String, val albums: List<Album>, va
 
 private val DISC_FOLDER = Regex("""(?i)^(?:cd|disc|disk|schijf)[ ._-]*(\d{1,2})$""")
 private val LEADING_NUMBER = Regex("""^(?:(\d)-)?(\d{1,3})(?:\s*[-.)_]\s*|\s+)(?=\S)""")
+/** "CD1", "Disc 2": zo'n map zegt alleen welke schijf het is. */
+fun isDiscFolder(name: String): Boolean = DISC_FOLDER.matches(name)
+
 private val GENERIC = setOf("muziek", "music", "audio", "mp3", "liedjes", "downloads", "download", "")
 
 /** Wat niet in de tags staat komt uit de mappen en de naam: Artiest/Album/01 Titel. */

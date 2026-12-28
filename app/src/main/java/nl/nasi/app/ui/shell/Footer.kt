@@ -51,8 +51,8 @@ private fun barPaint(target: Tint?): BarPaint {
     val shown = last[0] ?: Tab.MUSIC.tint
     val base by animateColorAsState(shown.base, barSpec(), label = "vlak")
     val on by animateColorAsState(shown.on, barSpec(), label = "tekst")
-    val second by animateColorAsState(shown.second, barSpec(), label = "pil")
-    val onSecond by animateColorAsState(shown.onSecond, barSpec(), label = "op pil")
+    val second by animateColorAsState(shown.second, barSpec(), label = "accent")
+    val onSecond by animateColorAsState(shown.onSecond, barSpec(), label = "op accent")
     val amount by animateFloatAsState(if (target != null) 1f else 0f, barSpec(), label = "kleuren")
     return BarPaint(Tint(base, on, second, onSecond), amount)
 }
@@ -103,7 +103,7 @@ private fun PlayerCard(visible: Boolean, shown: Any?, tint: Tint, onExpand: () -
         Box(modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp), Alignment.Center) {
             Box(Modifier.widthIn(max = CARD_MAX)) {
                 when (shown) {
-                    is CastState -> CastMini(shown, tint)
+                    is CastState -> CastMini(shown, tint, onExpand)
                     is MusicState -> MiniPlayer(shown, tint, onExpand)
                 }
             }

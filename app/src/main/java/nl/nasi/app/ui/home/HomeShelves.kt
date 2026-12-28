@@ -30,13 +30,18 @@ private fun byFolder(files: List<NasEntry>, share: String): Map<NasPath, List<Na
 
 private fun musicFolders(catalog: Catalog, share: String): Map<NasPath, List<NasEntry>> {
     val tracks = catalog.tracks.associateBy { it.entry.path }
-    val order = compareBy<Track> { it.disc ?: 1 }
-        .thenBy { it.number ?: Int.MAX_VALUE }
-        .thenBy(NaturalOrder) { it.entry.name }
     return byFolder(catalog.tracks.map { it.entry }, share).mapValues { (_, files) ->
-        files.map { tracks.getValue(it.path) }.sortedWith(order).map { it.entry }
+        files.map { tracks.getValue(it.path) }.sortedWith(discOrder).map { it.entry }
     }
 }
+
+private val discOrder = compareBy<Track> { it.disc ?: 1 }
+    .thenBy { it.number ?: Int.MAX_VALUE }
+    .thenBy(NaturalOrder) { it.entry.name }
+
+/** Alleen de nummers van één map, op volgorde; veel sneller dan alle rijen maken. */
+fun songsIn(catalog: Catalog, folder: NasPath): List<NasEntry> =
+    catalog.tracks.filter { it.entry.path.parent == folder }.sortedWith(discOrder).map { it.entry }
 
 private fun videoEntries(catalog: Catalog): List<NasEntry> =
     catalog.videos.map { it.entry } + catalog.series.flatMap { series -> series.episodes.map { it.entry } }

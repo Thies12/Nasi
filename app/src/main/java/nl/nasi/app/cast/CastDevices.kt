@@ -12,9 +12,7 @@ data class CastTarget(val id: String, val name: String)
 class CastDevices(context: Context, private val onChanged: (List<CastTarget>) -> Unit) {
     private val router = MediaRouter.getInstance(context)
     private val selector = MediaRouteSelector.Builder()
-        .addControlCategory(
-            CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID),
-        )
+        .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
         .addControlCategory(MediaControlIntent.CATEGORY_REMOTE_PLAYBACK)
         .build()
 
@@ -31,8 +29,13 @@ class CastDevices(context: Context, private val onChanged: (List<CastTarget>) ->
         publish()
     }
 
-    fun select(id: String) {
-        router.routes.firstOrNull { it.id == id }?.let(router::selectRoute)
+    /** Onwaar als de tv niet meer te vinden is. */
+    fun select(id: String): Boolean {
+        val route = router.routes.firstOrNull { it.id == id } ?: return false
+        // Na een mislukte of beëindigde sessie staat hij soms nog gekozen; opnieuw kiezen doet dan niets.
+        if (route.isSelected) router.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
+        router.selectRoute(route)
+        return true
     }
 
     private fun publish() {

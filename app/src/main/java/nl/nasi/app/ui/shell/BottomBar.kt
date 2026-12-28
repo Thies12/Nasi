@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -49,7 +50,10 @@ import androidx.compose.ui.unit.sp
 import nl.nasi.app.ui.common.motionAllowed
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.theme.Retro
+import nl.nasi.app.ui.theme.LINE_CONTRAST
 import nl.nasi.app.ui.theme.Tint
+import nl.nasi.app.ui.theme.dimmed
+import nl.nasi.app.ui.theme.readable
 
 /** De drie grote knoppen onderaan. [route] is waar de tab begint. */
 enum class Tab(val kind: HomeKind, val icon: ImageVector, val tint: Tint) {
@@ -68,14 +72,17 @@ fun tabOf(route: String?): Tab? = when (route) {
     else -> null
 }
 
-private val SHAPE = RoundedCornerShape(18.dp)
+private val SHAPE = RoundedCornerShape(12.dp)
 private val SIDE = 6.dp
 private val EDGE = 4.dp
+private val LINE_WIDTH = 28.dp
+private val LINE_HEIGHT = 3.dp
 
 @Composable
 fun BottomBar(current: Tab, paint: BarPaint, onSelect: (Tab) -> Unit) {
     val amount = paint.amount
     val background = lerp(MaterialTheme.colorScheme.background, paint.tint.base, amount)
+    val text = lerp(MaterialTheme.colorScheme.onSurface, paint.tint.on, amount)
     Column(Modifier.fillMaxWidth().background(background)) {
         // Alleen de ongekleurde balk heeft een dunne streep.
         val line = lineColor()
@@ -83,48 +90,55 @@ fun BottomBar(current: Tab, paint: BarPaint, onSelect: (Tab) -> Unit) {
         Row(
             Modifier
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .then(pill(current, paint))
+                .then(accentLine(current, paint, background, text))
                 .padding(vertical = EDGE),
         ) {
-            Tab.entries.forEach { tab -> TabButton(tab, tab == current, paint, Modifier.weight(1f)) { onSelect(tab) } }
+            Tab.entries.forEach { tab ->
+                TabButton(tab, tab == current, text, background, Modifier.weight(1f)) { onSelect(tab) }
+            }
         }
     }
 }
 
-/** Eén vlak achter het gekozen tabblad, dat bij wisselen meeschuift. */
+/** Een klein lijntje onder het gekozen tabblad, dat bij wisselen meeschuift. */
 @Composable
-private fun pill(current: Tab, paint: BarPaint): Modifier {
+private fun accentLine(current: Tab, paint: BarPaint, background: Color, text: Color): Modifier {
     val motion = motionAllowed()
     val place = animateFloatAsState(
         current.ordinal.toFloat(),
         if (motion) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) else snap(),
         label = "plek",
     )
-    val own by animateColorAsState(current.tint.base, if (motion) spring() else snap(), label = "vlak")
-    val color = lerp(own, paint.tint.second, paint.amount)
+    val own by animateColorAsState(current.tint.base, if (motion) spring() else snap(), label = "lijn")
+    val color = readable(lerp(own, paint.tint.second, paint.amount), background, text, LINE_CONTRAST)
     return Modifier.drawBehind {
         val wide = size.width / Tab.entries.size
-        val side = SIDE.toPx()
         val from = if (layoutDirection == LayoutDirection.Rtl) Tab.entries.size - 1 - place.value else place.value
+        val length = LINE_WIDTH.toPx()
+        val thick = LINE_HEIGHT.toPx()
         drawRoundRect(
             color,
-            Offset(from * wide + side, EDGE.toPx()),
-            Size(wide - side * 2, size.height - EDGE.toPx() * 2),
-            CornerRadius(18.dp.toPx()),
+            Offset(from * wide + (wide - length) / 2, size.height - thick - 2.dp.toPx()),
+            Size(length, thick),
+            CornerRadius(thick / 2),
         )
     }
 }
 
 @Composable
-private fun TabButton(tab: Tab, selected: Boolean, paint: BarPaint, modifier: Modifier, onClick: () -> Unit) {
-    val onPill = lerp(tab.tint.on, paint.tint.onSecond, paint.amount)
-    val plain = lerp(MaterialTheme.colorScheme.onSurface, paint.tint.on, paint.amount)
-    val chosen by animateFloatAsState(
-        if (selected) 1f else 0f,
+private fun TabButton(
+    tab: Tab,
+    selected: Boolean,
+    text: Color,
+    background: Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val color by animateColorAsState(
+        if (selected) text else dimmed(text, background),
         if (motionAllowed()) spring(stiffness = Spring.StiffnessMediumLow) else snap(),
         label = "tabblad",
     )
-    val color = lerp(plain, onPill, chosen.coerceIn(0f, 1f))
     val scale = LocalDensity.current.fontScale
     val size = (13f * minOf(scale, 1.15f) / scale).sp
     Column(

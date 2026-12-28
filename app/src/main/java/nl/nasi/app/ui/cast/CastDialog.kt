@@ -29,6 +29,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +63,7 @@ fun CastDialog(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                if (state.connected) "Speelt op ${state.deviceName}" else "Afspelen op tv",
+                heading(state),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
             )
@@ -83,11 +84,20 @@ fun CastDialog(onDismiss: () -> Unit) {
     }
 }
 
-/** Een grote gekleurde rij per tv. */
+private fun heading(state: CastState): String = when {
+    state.connected && state.kind == null -> "Verbonden met ${state.deviceName}"
+    state.connected -> "Speelt op ${state.deviceName}"
+    state.connecting != null -> "Verbinden met ${state.connecting}…"
+    else -> "Afspelen op tv"
+}
+
+/** Een grote gekleurde rij per tv; tijdens het verbinden niet aan te tikken. */
 @Composable
 private fun Targets(state: CastState) {
     val cast = LocalContainer.current.cast
-    state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    val busy = state.connecting != null
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     state.targets.forEachIndexed { index, target ->
         val tint = Retro.tints[index % Retro.tints.size]
         val shape = RoundedCornerShape(16.dp)
@@ -97,7 +107,8 @@ private fun Targets(state: CastState) {
                 .clip(shape)
                 .background(tint.base)
                 .border(1.dp, Retro.Ink.copy(alpha = 0.4f), shape)
-                .clickable(onClickLabel = "Verbinden") { cast.connect(target.id) }
+                .clickable(enabled = !busy, onClickLabel = "Verbinden") { cast.connect(target.id) }
+                .alpha(if (busy) 0.5f else 1f)
                 .heightIn(min = 72.dp)
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -106,7 +117,7 @@ private fun Targets(state: CastState) {
             Text(target.name, Modifier.padding(start = 16.dp), color = tint.on, style = MaterialTheme.typography.titleLarge)
         }
     }
-    if (state.targets.isEmpty()) {
+    if (state.targets.isEmpty() && !busy) {
         Text("Zoeken naar apparaten… Zet de tv aan; telefoon en Chromecast moeten op dezelfde wifi zitten.")
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }

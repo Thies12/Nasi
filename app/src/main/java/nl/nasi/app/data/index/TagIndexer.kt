@@ -20,6 +20,9 @@ import nl.nasi.app.data.nas.NasException
 
 private const val PUBLISH_EVERY_MS = 5_000L
 
+/** Zonder dat iemand erop wacht: bij elke keer wordt de hele bibliotheek opnieuw geordend. */
+private const val PUBLISH_REST_MS = 60_000L
+
 /** Wanneer er gelezen mag worden: wat in beeld is ([ON_SCREEN]), of ook de rest ([ALL]). */
 enum class TagPermit { NONE, ON_SCREEN, ALL }
 
@@ -126,8 +129,9 @@ class TagIndexer(
                 synchronized(known) { known[song.path.toUriString()] = tag.copy(modified = song.modified, size = song.size) }
                 changed = true
                 val screenDone = onScreen && synchronized(known) { wanted.isEmpty() }
-                // Bij veel nummers kost bewaren meer; dan minder vaak.
-                if (screenDone || clock() - publishedAt >= PUBLISH_EVERY_MS * (1 + known.size / 10_000)) {
+                // Bij veel nummers kost bewaren meer; dan minder vaak. Een kleine verzameling is snel klaar.
+                val every = if (onScreen || known.size < 1_000) PUBLISH_EVERY_MS else PUBLISH_REST_MS
+                if (screenDone || clock() - publishedAt >= every * (1 + known.size / 10_000)) {
                     publishedAt = clock()
                     changed = false
                     publish()

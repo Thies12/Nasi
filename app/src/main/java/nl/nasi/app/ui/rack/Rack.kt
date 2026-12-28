@@ -63,6 +63,7 @@ fun Rack(
     BoxWithConstraints(modifier.clipToBounds().softEdges()) {
         val geometry = with(LocalDensity.current) { RackGeometry(maxWidth.toPx(), maxHeight.toPx(), film, big) }
         val current = at(selected)
+        WarmCovers(items, position, geometry)
         Box(
             Modifier
                 .matchParentSize()
@@ -73,7 +74,8 @@ fun Rack(
                     }
                 }
                 .semantics {
-                    contentDescription = "Rek: ${current.title}, ${current.subtitle}, ${selected.mod(items.size) + 1} van ${items.size}"
+                    val about = listOf(current.title, current.subtitle, current.detail).filter { it.isNotEmpty() }.joinToString()
+                    contentDescription = "Rek: $about, ${selected.mod(items.size) + 1} van ${items.size}"
                     onClick("Openen") {
                         open(current)
                         true

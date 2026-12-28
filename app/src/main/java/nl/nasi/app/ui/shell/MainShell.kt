@@ -188,8 +188,8 @@ fun MainShell() {
                         val panelShown = permanent && !fullscreen
                         if (panelShown) {
                             Box(Modifier.width(PANEL_WIDTH).fillMaxHeight()) {
-                                val pill = barTint.takeIf { sideNav }
-                                SidePanel(route, folder, tree, if (sideNav) tab else null, pill, goTo)
+                                val accent = barTint.takeIf { sideNav }
+                                SidePanel(route, folder, tree, if (sideNav) tab else null, accent, goTo)
                             }
                             if (sideNav) VerticalDivider(thickness = 1.dp, color = lineColor())
                         }

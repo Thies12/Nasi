@@ -6,6 +6,7 @@ import nl.nasi.app.data.library.Album
 import nl.nasi.app.data.library.Artist
 import nl.nasi.app.data.library.Series
 import nl.nasi.app.data.library.Track
+import nl.nasi.app.data.library.UNKNOWN_ARTIST
 import nl.nasi.app.data.library.Video
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasEntry
@@ -44,6 +45,17 @@ fun albumItem(album: Album) = UiItem(
     added = album.added,
     folder = album.tracks.first().albumFolder,
 )
+
+/** Voor de lijst met alle albums: op artiest, met het album eronder. */
+fun albumByArtistItem(album: Album): UiItem {
+    val item = albumItem(album)
+    if (album.artist == UNKNOWN_ARTIST) return item.copy(subtitle = album.year?.toString())
+    return item.copy(
+        title = album.artist,
+        subtitle = album.title + (album.year?.let { " · $it" } ?: ""),
+        sortTitle = "${album.artist} ${album.title}",
+    )
+}
 
 /** [queue] is wat er daarna komt; [number] toont het tracknummer in plaats van het album. */
 fun songItem(track: Track, queue: List<NasEntry>, number: Boolean = false) = UiItem(

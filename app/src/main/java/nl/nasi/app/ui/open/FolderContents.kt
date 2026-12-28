@@ -19,6 +19,7 @@ import nl.nasi.app.ui.common.displayName
 import nl.nasi.app.ui.home.FolderItem
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.home.homeShelves
+import nl.nasi.app.ui.home.songsIn
 
 /** [files] is null zolang er geladen wordt. */
 data class FolderContents(
@@ -40,6 +41,10 @@ fun folderContents(folder: NasPath, kind: HomeKind): FolderContents {
     val library by container.library.collectAsStateWithLifecycle()
     val catalog = library.catalog
     val name = folder.displayName(account)
+    if (kind == HomeKind.MUSIC) {
+        val songs = remember(folder, catalog) { songsIn(catalog, folder) }
+        if (songs.isNotEmpty()) return FolderContents(name, songs)
+    }
     val found = computed("open:${folder.toUriString()}:$kind", catalog) {
         Lookup(homeShelves(catalog, folder.share, kind).asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.path == folder })
     } ?: return FolderContents(name)

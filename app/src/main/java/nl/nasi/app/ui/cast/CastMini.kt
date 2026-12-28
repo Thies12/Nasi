@@ -20,21 +20,24 @@ import nl.nasi.app.ui.music.MiniBar
 
 /** Het balkje onderaan zolang er op de tv gespeeld wordt. */
 @Composable
-fun CastMini(state: CastState, tint: Tint) {
+fun CastMini(state: CastState, tint: Tint, onExpand: () -> Unit) {
     val cast = LocalContainer.current.cast
     val music = LocalContainer.current.music
     var open by rememberSaveable { mutableStateOf(false) }
     val source = CastSource(state, cast)
-    val subtitle = state.message ?: "Speelt op ${state.deviceName}"
-    val title = state.title.ifEmpty { "Speelt op ${state.deviceName}" }
-    MiniBar(source, tint, title, subtitle, "Bediening openen", { open = true }) {
+    val idle = state.kind == null
+    val subtitle = state.message ?: if (idle) "Kies een nummer, film of foto." else "Speelt op ${state.deviceName}"
+    val title = if (idle) "Verbonden met ${state.deviceName}" else state.title
+    // Muziek krijgt dezelfde grote cd-speler als op de telefoon.
+    val songs = state.kind == FileKind.AUDIO
+    MiniBar(source, tint, title, subtitle, "Bediening openen", { if (songs) onExpand() else open = true }) {
         if (source.playable) {
             IconButton(onClick = cast::togglePlay) {
                 if (state.isPlaying) Icon(Icons.Rounded.Pause, "Pauzeren", tint = tint.on)
                 else Icon(Icons.Rounded.PlayArrow, "Afspelen", tint = tint.on)
             }
         }
-        val label = if (state.kind == FileKind.AUDIO) "Speler sluiten en muziek stoppen" else "Stoppen met casten"
+        val label = if (songs) "Speler sluiten en muziek stoppen" else "Stoppen met casten"
         IconButton(
             onClick = {
                 // Eerst hier de wachtrij leeg, anders staat de muziek straks op de telefoon klaar.

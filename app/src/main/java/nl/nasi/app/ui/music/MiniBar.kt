@@ -36,7 +36,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import nl.nasi.app.ui.theme.Tint
 
-private val CARD = RoundedCornerShape(20.dp)
+private val CARD = RoundedCornerShape(10.dp)
 
 /** Los kaartje onderaan met een klein plaatje, titel, knoppen en een voortgangslijntje. */
 @Composable
@@ -60,7 +60,7 @@ fun MiniBar(
             .lockedSwipe(null, up)
             .clickable(onClickLabel = openLabel, onClick = onOpen),
     ) {
-        Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallCase(source, tint)
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 Text(title, color = tint.on, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

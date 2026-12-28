@@ -14,6 +14,7 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import nl.nasi.app.BuildConfig
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasClient
@@ -34,28 +36,15 @@ import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.data.settings.ProgressStore
 import nl.nasi.app.playback.MusicController
 
-private const val MAX_QUEUE = 100
+// De hele wachtrij gaat in één bericht naar de tv en dat mag niet groter dan 64 kB zijn.
+private const val MAX_QUEUE = 60
+private const val CONNECT_TIMEOUT_MS = 20_000L
+private const val LOAD_WAIT_MS = 8_000L
+private const val CONNECT_FAILED = "Verbinden met de tv lukte niet. Staan beide op dezelfde wifi?"
+private const val TARGET_GONE = "Deze tv is niet meer gevonden. Zet hem aan en probeer opnieuw."
+private const val NO_ANSWER = "De tv reageert niet. Kies het nog eens."
 private const val NO_WIFI = "Zet wifi aan: je telefoon en de Chromecast moeten op dezelfde wifi zitten."
 private const val CANNOT_PLAY = "De tv kan dit bestand niet afspelen."
-
-data class CastState(
-    /** Zonder Google Play-services is er geen castknop. */
-    val available: Boolean = false,
-    val targets: List<CastTarget> = emptyList(),
-    /** null als er geen verbinding met een tv is. */
-    val deviceName: String? = null,
-    val kind: FileKind? = null,
-    val queue: List<NasEntry> = emptyList(),
-    val index: Int = 0,
-    val title: String = "",
-    val artist: String = "",
-    val isPlaying: Boolean = false,
-    val volume: Float = 0f,
-    val message: String? = null,
-) {
-    val connected: Boolean get() = deviceName != null
-    val current: NasEntry? get() = queue.getOrNull(index)
-}
 
 /** Alles rond afspelen op de tv. Alleen op de main thread gebruiken. */
 @OptIn(UnstableApi::class)
@@ -78,6 +67,11 @@ class CastManager(
     private var loading: Job? = null
     private var ticker: Job? = null
     private var media: RemoteMediaClient? = null
+    private var connectTimer: Job? = null
+    private var pending: MusicRequest? = null
+
+    /** De adressen van de laatste opdracht en wie wacht tot de tv ze noemt. */
+    private var expected: Pair<Set<String>, CompletableDeferred<Unit>>? = null
 
     /** Waar de tv was toen de verbinding stopte. */
     var videoEnd: Pair<NasPath, Long>? = null
@@ -103,6 +97,8 @@ class CastManager(
                     devices = CastDevices(app) { found -> mutable.update { it.copy(targets = found) } }
                     cast = context
                     mutable.update { it.copy(available = true) }
+                    // Was er al een sessie, dan komt daar geen melding meer van.
+                    context.sessionManager.currentCastSession?.takeIf { it.isConnected }?.let(::connected)
                 }
             }
         }
@@ -114,12 +110,59 @@ class CastManager(
 
     fun connect(id: String) {
         if (findLanAddress(app) == null) return say(NO_WIFI)
-        say(null)
-        devices?.select(id)
+        if (state.value.connected) return
+        cast?.sessionManager?.currentCastSession?.takeIf { it.isConnected }?.let { return connected(it) }
+        startConnecting(state.value.targets.firstOrNull { it.id == id }?.name ?: "de tv")
+        if (devices?.select(id) != true) connectFailed(TARGET_GONE)
+    }
+
+    private fun startConnecting(name: String) {
+        mutable.update { it.startingWith(name) }
+        connectTimer?.cancel()
+        connectTimer = scope.launch {
+            delay(CONNECT_TIMEOUT_MS)
+            connectFailed(CONNECT_FAILED)
+            // Komt de verbinding later toch, dan niet ineens beginnen.
+            cast?.sessionManager?.endCurrentSession(true)
+        }
+    }
+
+    /** Wat tijdens het verbinden gekozen was, speelt dan alsnog op de telefoon. */
+    private fun connectFailed(reason: String) {
+        if (state.value.connecting == null) return
+        val waiting = pending
+        dropAttempt()
+        mutable.update { it.connectFailed(reason) }
+        if (waiting != null) {
+            music.play(waiting.songs, waiting.start, waiting.shuffle)
+            if (waiting.positionMs > 0) music.seekTo(waiting.positionMs)
+        }
+    }
+
+    private fun dropAttempt() {
+        connectTimer?.cancel()
+        connectTimer = null
+        pending = null
     }
 
     fun disconnect() {
+        dropAttempt()
+        mutable.update { if (it.connecting == null) it else it.connectFailed("").copy(message = null) }
         cast?.sessionManager?.endCurrentSession(true)
+    }
+
+    /** Onthouden tot de verbinding er is; de speler laat het alvast zien. */
+    private fun hold(request: MusicRequest) {
+        val song = request.songs.getOrNull(request.start) ?: return
+        pending = request
+        music.pause()
+        mutable.update {
+            it.copy(
+                kind = FileKind.AUDIO, queue = request.songs, index = request.start,
+                title = song.name.substringBeforeLast('.'), artist = "",
+                message = "Verbinden met ${it.connecting}…",
+            )
+        }
     }
 
     fun playVideo(path: NasPath, positionMs: Long) {
@@ -131,6 +174,10 @@ class CastManager(
     }
 
     fun playMusic(songs: List<NasEntry>, start: Int, positionMs: Long = 0, shuffle: Boolean = false) {
+        if (!state.value.connected) {
+            if (state.value.connecting != null) hold(MusicRequest(songs, start, positionMs, shuffle))
+            return
+        }
         val playable = songs.filter { castMimeType(it.name) != null }
         val wanted = songs.getOrNull(start)
         if (playable.isEmpty() || (!shuffle && wanted != null && castMimeType(wanted.name) == null)) {
@@ -166,6 +213,7 @@ class CastManager(
     }
 
     fun playAt(index: Int) {
+        pending?.let { return hold(it.copy(start = index, positionMs = 0, shuffle = false)) }
         player?.seekTo(index, 0)
     }
 
@@ -195,13 +243,40 @@ class CastManager(
         loading = scope.launch {
             // Oude adressen werken niet meer zodra er iets nieuws speelt.
             http.forgetAll()
-            val items = runCatching { withContext(Dispatchers.IO) { CastItems(nas, http).build() } }.getOrNull()
+            val items = runCatching { withContext(Dispatchers.IO) { CastItems(app, nas, http).build() } }.getOrNull()
             if (items == null) return@launch say("Dit bestand kan nu niet van de NAS gelezen worden.")
-            player?.run {
-                setMediaItems(items, index, positionMs)
-                play()
+            deliver(kind, items, index, positionMs)
+        }
+    }
+
+    /**
+     * Stuurt de wachtrij en kijkt of de tv haar oppakt; zo niet, nog één keer. De tv begint zelf met spelen,
+     * een losse play() op een lege ontvanger is niet nodig. Stoppen of iets anders kiezen breekt dit af.
+     */
+    private suspend fun deliver(kind: FileKind, items: List<MediaItem>, index: Int, positionMs: Long) {
+        val sent = items.mapNotNull { it.localConfiguration?.uri?.toString() }.toSet()
+        var attempt = 1
+        while (true) {
+            val arrival = CompletableDeferred<Unit>()
+            expected = sent to arrival
+            player?.setMediaItems(items, index, positionMs)
+            // Van een foto meldt de tv niet betrouwbaar iets; die niet opnieuw sturen.
+            if (kind == FileKind.IMAGE) return
+            val seen = withTimeoutOrNull(LOAD_WAIT_MS) { arrival.await() } != null
+            when (afterLoad(seen, attempt)) {
+                LoadStep.DONE -> return
+                LoadStep.RETRY -> attempt++
+                LoadStep.GIVE_UP -> return say(state.value.message ?: NO_ANSWER)
             }
         }
+    }
+
+    private fun noteStatus(status: MediaStatus) {
+        val (sent, arrival) = expected ?: return
+        val ids = listOfNotNull(status.mediaInfo?.contentId) + status.queueItems.mapNotNull { it.media?.contentId }
+        val busy = status.playerState == MediaStatus.PLAYER_STATE_LOADING ||
+            status.idleReason == MediaStatus.IDLE_REASON_ERROR
+        if (loadSeen(ids, sent, busy)) arrival.complete(Unit)
     }
 
     /** De server hoort bij het huidige wifi-adres; bij een ander netwerk een nieuwe. */
@@ -236,8 +311,11 @@ class CastManager(
 
     private fun connected(session: CastSession) {
         val name = session.castDevice?.friendlyName ?: "de tv"
+        if (state.value.connected) return
         videoEnd = null
-        mutable.update { it.copy(deviceName = name, volume = session.volume.toFloat(), message = null) }
+        val waiting = pending
+        dropAttempt()
+        mutable.update { it.connectedTo(name, session.volume.toFloat()) }
         media = session.remoteMediaClient?.also { it.registerCallback(mediaCallback) }
         CastService.start(app)
         ticker?.cancel()
@@ -248,17 +326,21 @@ class CastManager(
                 if (++seconds % 3 == 0) saveVideoPosition()
             }
         }
-        // Muziek die hier speelt gaat op de tv verder.
+        if (waiting != null) playMusic(waiting.songs, waiting.start, waiting.positionMs, waiting.shuffle)
+        else moveMusicOver()
+    }
+
+    /** Muziek die hier klaarstaat gaat op de tv verder, ook als ze nog laadde of op pauze stond. */
+    private fun moveMusicOver() {
         val local = music.state.value
-        if (local.isPlaying) {
-            val at = music.position
-            music.pause()
-            playMusic(local.queue, local.index, at)
-        }
+        val at = moveOverAt(local.current != null, music.position, music.duration) ?: return
+        music.pause()
+        playMusic(local.queue, local.index, at)
     }
 
     /** Nog vóór het einde: onthouden waar de tv was. */
     private fun ending() {
+        if (!state.value.connected) return
         saveVideoPosition()
         val now = state.value
         val path = now.current?.path ?: return
@@ -279,7 +361,8 @@ class CastManager(
         server = null
         serverAddress = null
         CastService.stop(app)
-        mutable.update { CastState(available = it.available, targets = it.targets, message = it.message) }
+        expected = null
+        mutable.update { it.ended() }
     }
 
     private val playerListener = object : Player.Listener {
@@ -305,6 +388,7 @@ class CastManager(
     private val mediaCallback = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() {
             val status = media?.mediaStatus ?: return
+            noteStatus(status)
             val failed = status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
                 status.idleReason == MediaStatus.IDLE_REASON_ERROR
             if (failed && state.value.kind != FileKind.IMAGE) say(CANNOT_PLAY)
@@ -312,10 +396,12 @@ class CastManager(
     }
 
     private val sessionListener = object : SessionManagerListener<CastSession> {
-        override fun onSessionStarting(session: CastSession) = Unit
+        override fun onSessionStarting(session: CastSession) {
+            if (state.value.connecting == null) startConnecting(session.castDevice?.friendlyName ?: "de tv")
+        }
         override fun onSessionStarted(session: CastSession, sessionId: String) = connected(session)
         override fun onSessionStartFailed(session: CastSession, error: Int) {
-            say("Verbinden met de tv lukte niet. Staan beide op dezelfde wifi?")
+            connectFailed(CONNECT_FAILED)
         }
         override fun onSessionEnding(session: CastSession) = ending()
         override fun onSessionEnded(session: CastSession, error: Int) = ended()

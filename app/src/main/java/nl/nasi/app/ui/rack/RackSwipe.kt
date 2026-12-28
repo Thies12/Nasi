@@ -32,6 +32,8 @@ internal fun Modifier.rackSwipe(position: Animatable<Float, AnimationVector1D>, 
         val range = places(count)
         val tracker = VelocityTracker()
         var sideways: Boolean? = null
+        // Zelf bijhouden: [position] loopt bij snel vegen achter op de vinger.
+        var place = position.value
         fun along(x: Float, y: Float) = if (sideways == true) x else y
         fun step() = if (sideways == true) -size.width * SIDE_STEP else size.height * UP_STEP
         fun release() {
@@ -39,7 +41,7 @@ internal fun Modifier.rackSwipe(position: Animatable<Float, AnimationVector1D>, 
             val speed = tracker.calculateVelocity()
             val velocity = along(speed.x, speed.y) / step()
             val target = exponentialDecay<Float>(frictionMultiplier = 1.5f)
-                .calculateTargetValue(position.value, velocity)
+                .calculateTargetValue(place, velocity)
                 .roundToInt()
                 .coerceIn(range)
             scope.launch { position.slideTo(target, animate, velocity) }
@@ -47,6 +49,7 @@ internal fun Modifier.rackSwipe(position: Animatable<Float, AnimationVector1D>, 
         detectDragGestures(
             onDragStart = {
                 sideways = null
+                place = position.value
                 tracker.resetTracking()
                 scope.launch { position.stop() }
             },
@@ -56,10 +59,9 @@ internal fun Modifier.rackSwipe(position: Animatable<Float, AnimationVector1D>, 
             change.consume()
             if (sideways == null) sideways = abs(amount.x) >= abs(amount.y)
             tracker.addPosition(change.uptimeMillis, change.position)
-            val moved = along(amount.x, amount.y) / step()
-            scope.launch {
-                position.snapTo((position.value + moved).coerceIn(range.first.toFloat(), range.last.toFloat()))
-            }
+            place = (place + along(amount.x, amount.y) / step()).coerceIn(range.first.toFloat(), range.last.toFloat())
+            val now = place
+            scope.launch { position.snapTo(now) }
         }
     }
 }
