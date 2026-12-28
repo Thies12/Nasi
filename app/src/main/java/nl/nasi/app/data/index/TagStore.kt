@@ -2,23 +2,27 @@ package nl.nasi.app.data.index
 
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import nl.nasi.app.data.library.TrackTags
 import nl.nasi.app.data.nas.NasAccount
 import java.io.File
 import java.security.MessageDigest
 
 /** Bewaart de gelezen muziekgegevens per account, met het adres van het bestand als sleutel. */
+@OptIn(ExperimentalSerializationApi::class)
 class TagStore(private val directory: File) {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), TrackTags.serializer())
 
     fun load(account: NasAccount): Map<String, TrackTags> = runCatching {
-        json.decodeFromString(serializer, file(account).readText())
+        file(account).inputStream().buffered().use { json.decodeFromStream(serializer, it) }
     }.getOrDefault(emptyMap())
 
     fun save(account: NasAccount, tags: Map<String, TrackTags>) {
-        writeAtomically(file(account), json.encodeToString(serializer, tags))
+        writeAtomically(file(account)) { json.encodeToStream(serializer, tags, it) }
     }
 
     fun clear() {

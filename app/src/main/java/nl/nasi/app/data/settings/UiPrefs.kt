@@ -1,10 +1,15 @@
 package nl.nasi.app.data.settings
 
+import nl.nasi.app.ui.theme.tintIndex
+import nl.nasi.app.ui.theme.tintAt
+import nl.nasi.app.ui.theme.Tint
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import nl.nasi.app.ui.home.HomeKind
+import nl.nasi.app.ui.theme.ThemeMode
 
 enum class SortOrder { NAME, DATE, SIZE }
 
@@ -51,6 +56,38 @@ class UiPrefs(context: Context) {
     fun setReadTags(enabled: Boolean) {
         tags.value = enabled
         prefs.edit { putBoolean("readTags", enabled) }
+    }
+
+    private val theme = MutableStateFlow(
+        ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM,
+    )
+    val themeMode: StateFlow<ThemeMode> = theme.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) {
+        theme.value = mode
+        prefs.edit { putString("theme", mode.name) }
+    }
+
+    private val cases = MutableStateFlow(HomeKind.entries.filter { prefs.getBoolean(caseKey(it), false) }.toSet())
+    /** Op welke hoofdschermen de mappen als cd's of videobanden staan. */
+    val caseViews: StateFlow<Set<HomeKind>> = cases.asStateFlow()
+
+    fun setCaseView(kind: HomeKind, on: Boolean) {
+        cases.value = if (on) cases.value + kind else cases.value - kind
+        prefs.edit { putBoolean(caseKey(kind), on) }
+    }
+
+    private fun caseKey(kind: HomeKind) = "cases-${kind.name}"
+
+    private val bar = MutableStateFlow(tintAt(prefs.getInt("barTint", -1)))
+    /** De laatste kleur van de speler, voor de onderbalk; null als er nog nooit iets speelde. */
+    val barTint: StateFlow<Tint?> = bar.asStateFlow()
+
+    fun rememberBarTint(tint: Tint) {
+        if (tint == bar.value) return
+        val index = tintIndex(tint) ?: return
+        bar.value = tint
+        prefs.edit { putInt("barTint", index) }
     }
 
     fun set(view: FolderView) {

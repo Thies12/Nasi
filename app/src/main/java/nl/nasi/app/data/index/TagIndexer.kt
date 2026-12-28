@@ -126,7 +126,8 @@ class TagIndexer(
                 synchronized(known) { known[song.path.toUriString()] = tag.copy(modified = song.modified, size = song.size) }
                 changed = true
                 val screenDone = onScreen && synchronized(known) { wanted.isEmpty() }
-                if (screenDone || clock() - publishedAt >= PUBLISH_EVERY_MS) {
+                // Bij veel nummers kost bewaren meer; dan minder vaak.
+                if (screenDone || clock() - publishedAt >= PUBLISH_EVERY_MS * (1 + known.size / 10_000)) {
                     publishedAt = clock()
                     changed = false
                     publish()

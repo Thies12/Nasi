@@ -35,4 +35,4 @@ private val CHIPS = listOf(
 )
 
 @Composable
-fun PhotosScreen(initial: Int = 0) = BrowsePage("Foto's", CHIPS, initial)
+fun PhotosScreen(initial: Int = 0) = BrowsePage("Foto's", CHIPS, initial, back = true)

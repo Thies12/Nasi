@@ -7,6 +7,7 @@ import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.AppActions
 import nl.nasi.app.ui.common.Origin
+import nl.nasi.app.ui.document.canShowDocument
 
 /** Beslist wat er gebeurt als je ergens op tikt. */
 class ShellActions(
@@ -15,6 +16,7 @@ class ShellActions(
     private val shell: ShellViewModel,
     override val openMenu: (() -> Unit)?,
     override val openSearch: (() -> Unit)?,
+    private val showPlayer: () -> Unit,
     private val notify: (String) -> Unit,
 ) : AppActions {
 
@@ -28,7 +30,8 @@ class ShellActions(
                 val songs = siblings.filter { it.kind == FileKind.AUDIO }.ifEmpty { listOf(entry) }
                 playMusic(songs, songs.indexOfFirst { it.path == entry.path }.coerceAtLeast(0))
             }
-            else -> shell.open(entry)
+            // Documenten toont Nasi zelf als dat kan; de rest gaat naar een andere app.
+            else -> if (canShowDocument(entry.name)) navigate(Routes.document(entry.path)) else shell.open(entry)
         }
     }
 
@@ -49,7 +52,7 @@ class ShellActions(
             container.music.play(songs, start, shuffle)
         }
         container.progressStore.addRecent(songs[start.coerceIn(songs.indices)])
-        navigate(Routes.PLAYER)
+        showPlayer()
     }
 
     override fun openPage(route: String) = navigate(route)

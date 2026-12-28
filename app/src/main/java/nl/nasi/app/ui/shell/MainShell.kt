@@ -1,12 +1,22 @@
 package nl.nasi.app.ui.shell
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import nl.nasi.app.ui.theme.lineColor
+import nl.nasi.app.ui.common.WIDE_HEIGHT
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
 import nl.nasi.app.ui.browse.LocalScrollTop
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
-import nl.nasi.app.ui.cast.CastMini
+import nl.nasi.app.ui.cast.castTint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,7 +55,7 @@ import kotlinx.coroutines.launch
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
-import nl.nasi.app.ui.music.MiniPlayer
+import nl.nasi.app.ui.theme.tintFor
 import nl.nasi.app.ui.panel.SidePanel
 import nl.nasi.app.ui.panel.TreeViewModel
 
@@ -68,34 +78,62 @@ fun MainShell() {
     val casting by container.cast.state.collectAsStateWithLifecycle()
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
+    // De speler is een laag boven de app, geen eigen scherm.
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var playerTurn by rememberSaveable { mutableIntStateOf(0) }
+    var covering by remember { mutableStateOf(false) }
+    val showPlayer = {
+        if (!playerOpen) playerTurn++
+        playerOpen = true
+    }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(playerOpen) { if (playerOpen) focus.clearFocus() }
+    // Gaat er iets anders open (een melding, een video op de tv), dan de speler weg.
+    var seenEntry by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(entry?.id) {
+        val id = entry?.id ?: return@LaunchedEffect
+        if (seenEntry != null && seenEntry != id) playerOpen = false
+        seenEntry = id
+    }
+    // Een plek voor de kleur van wat er speelt, voor alle balken; de laatste blijft bewaard.
+    val remembered by container.uiPrefs.barTint.collectAsStateWithLifecycle()
+    val playing = if (casting.connected) casting.current?.let { castTint(casting) }
+    else music.current?.let { tintFor(it.path.parent ?: it.path) }
+    LaunchedEffect(playing) { playing?.let(container.uiPrefs::rememberBarTint) }
+    val barTint = playing ?: if (casting.connected) castTint(casting) else remembered
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val permanent = maxWidth >= 840.dp || (tablet && maxWidth > maxHeight)
         val fullscreen = Routes.isFullscreen(route)
-        val bottomBar = !permanent && !tablet
-        var tab by rememberSaveable { mutableStateOf(Tab.START) }
+        // Met het vaste paneel op een hoog scherm is de onderbalk dubbelop.
+        val sideNav = permanent && maxHeight >= WIDE_HEIGHT
+        val caseViews by container.uiPrefs.caseViews.collectAsStateWithLifecycle()
+        // In de cd- of bandenbak blader je door te vegen; dan mag het paneel niet meekomen.
+        val rackShown = caseViews.any { route == Routes.home(it) }
+        var tab by rememberSaveable { mutableStateOf(Tab.MUSIC) }
         val scrollTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
         // Elk tabblad bewaart zijn eigen stapel schermen en plek.
         val switchTo: (String) -> Unit = { target ->
             navigation.navigate(target) {
-                popUpTo(Routes.START) { saveState = true }
+                popUpTo(Tab.MUSIC.route) { saveState = true }
                 launchSingleTop = true
                 restoreState = true
             }
         }
-        // Terug tot op Start: dan staat de balk ook weer op Start.
-        LaunchedEffect(route) { if (route == Routes.START) tab = Tab.START }
+        // De balk volgt wat er in beeld is; zoeken, instellingen en losse mappen laten hem staan.
+        LaunchedEffect(route) { tabOf(route)?.let { tab = it } }
         val selectTab: (Tab) -> Unit = { chosen ->
-            val atRoot = route == (if (chosen == Tab.SEARCH) Routes.SEARCH else chosen.route)
             when {
                 chosen != tab -> {
                     tab = chosen
                     switchTo(chosen.route)
+                    // Komt er toch een scherm van een ander tabblad terug, dan naar het begin van dit tabblad.
+                    val shown = tabOf(navigation.currentDestination?.route)
+                    if (shown != null && shown != chosen) navigation.popBackStack(chosen.route, false)
                 }
                 // Nog eens tikken: terug naar het begin van de tab, of naar boven.
-                atRoot -> scrollTop.tryEmit(Unit)
-                !navigation.popBackStack(if (chosen == Tab.SEARCH) Routes.SEARCH else chosen.route, false) -> {
-                    switchTo(chosen.route)
-                }
+                route == chosen.route -> scrollTop.tryEmit(Unit)
+                !navigation.popBackStack(chosen.route, false) -> switchTo(chosen.route)
             }
         }
         val actions = ShellActions(
@@ -103,7 +141,8 @@ fun MainShell() {
             navigation,
             shell,
             openMenu = if (permanent) null else ({ scope.launch { drawer.open() } }),
-            openSearch = if (permanent || bottomBar) null else ({ switchTo(Routes.SEARCH_ALL) }),
+            openSearch = { navigation.navigate(Routes.SEARCH_ALL) { launchSingleTop = true } },
+            showPlayer = showPlayer,
         ) { text -> scope.launch { snackbar.showSnackbar(text) } }
         val goTo: (String) -> Unit = { target ->
             scope.launch { drawer.close() }
@@ -112,51 +151,73 @@ fun MainShell() {
                 selectTab(chosen)
             } else {
                 navigation.navigate(target) {
-                    popUpTo(Routes.START) { saveState = false }
+                    popUpTo(Tab.MUSIC.route) { saveState = false }
                     launchSingleTop = true
                 }
             }
         }
+        // Vanuit de melding van de fotoback-up, ook als de app al open stond.
+        val review by container.backup.reviewRequested.collectAsStateWithLifecycle()
+        LaunchedEffect(review) {
+            if (review) {
+                drawer.close()
+                playerOpen = false
+                navigation.navigate(Routes.BACKUP_REVIEW) { launchSingleTop = true }
+                container.backup.reviewShown()
+            }
+        }
         CompositionLocalProvider(LocalActions provides actions, LocalScrollTop provides scrollTop) {
-            ModalNavigationDrawer(
-                drawerState = drawer,
-                gesturesEnabled = !permanent && (!fullscreen || drawer.isOpen),
-                drawerContent = {
-                    if (!permanent) {
-                        ModalDrawerSheet(drawer, Modifier.width(PANEL_WIDTH), windowInsets = WindowInsets()) {
-                            SidePanel(route, folder, tree, goTo)
-                        }
-                    }
-                },
+            // Helemaal bedekt wordt de app niet getekend; met de speler open is hij niet te bedienen.
+            Box(
+                Modifier
+                    .drawWithContent { if (!covering) drawContent() }
+                    .then(if (playerOpen) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
-                Row(Modifier.fillMaxSize()) {
-                    val panelShown = permanent && !fullscreen
-                    if (panelShown) {
-                        Box(Modifier.width(PANEL_WIDTH).fillMaxHeight()) { SidePanel(route, folder, tree, goTo) }
-                    }
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        val mini = !fullscreen && (music.current != null || casting.connected)
-                        var area = Modifier.weight(1f)
-                        if (panelShown) area = area.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
-                        if (!fullscreen) area = area.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        val tabs = bottomBar && !fullscreen
-                        if (mini || tabs) area = area.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                        Box(area) {
-                            NavGraph(navigation, tree, Modifier.fillMaxSize())
-                            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
-                        }
-                        val miniModifier = if (tabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
-                        if (mini && casting.connected) {
-                            CastMini(casting)
-                        } else if (mini) {
-                            Box(miniModifier) {
-                                MiniPlayer { navigation.navigate(Routes.PLAYER) { launchSingleTop = true } }
+                ModalNavigationDrawer(
+                    drawerState = drawer,
+                    gesturesEnabled = !permanent && !playerOpen && (drawer.isOpen || (!fullscreen && !rackShown)),
+                    drawerContent = {
+                        if (!permanent) {
+                            ModalDrawerSheet(drawer, Modifier.width(PANEL_WIDTH), windowInsets = WindowInsets()) {
+                                SidePanel(route, folder, tree, onNavigate = goTo)
                             }
                         }
-                        if (tabs) BottomBar(tab, selectTab)
+                    },
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        val panelShown = permanent && !fullscreen
+                        if (panelShown) {
+                            Box(Modifier.width(PANEL_WIDTH).fillMaxHeight()) {
+                                val pill = barTint.takeIf { sideNav }
+                                SidePanel(route, folder, tree, if (sideNav) tab else null, pill, goTo)
+                            }
+                            if (sideNav) VerticalDivider(thickness = 1.dp, color = lineColor())
+                        }
+                        Column(Modifier.weight(1f).fillMaxHeight().background(MaterialTheme.colorScheme.background)) {
+                            var area = Modifier.weight(1f)
+                            var card: Modifier = Modifier
+                            if (panelShown) {
+                                area = area.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                                card = card.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                            }
+                            card = card.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            val tabs = !fullscreen && !sideNav
+                            if (!fullscreen) {
+                                area = area.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                // De onderkant regelt de voet.
+                                area = area.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            }
+                            Box(area) {
+                                NavGraph(navigation, tree, Modifier.fillMaxSize())
+                                if (!playerOpen) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                            }
+                            Footer(barTint, casting, music, fullscreen, tabs, playerOpen, tab, selectTab, showPlayer, card)
+                        }
                     }
                 }
             }
+            PlayerLayer(playerOpen, playerTurn, { playerOpen = false }) { covering = it }
+            if (playerOpen) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             OpeningDialog(shell) { snackbar.showSnackbar("Geen app gevonden die dit bestand kan openen.") }
         }
     }

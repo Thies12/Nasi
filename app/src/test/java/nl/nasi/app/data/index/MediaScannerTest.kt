@@ -8,6 +8,7 @@ import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.NasPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,34 +35,61 @@ class MediaScannerTest {
         assertFalse(index.truncated)
     }
 
-    @Test fun stopsAtDepthLimit() {
+    @Test fun stopsAtDepthLimitAndReportsIt() {
         val visited = mutableListOf<NasPath>()
         val index = scan { path ->
             visited += path
             listOf(folder(path, "d"))
         }
-        assertEquals(11, visited.size)
+        assertEquals(41, visited.size)
         assertTrue(index.truncated)
     }
 
-    @Test fun stopsAtItemLimit() {
-        val index = scan(ScanLimits(maxItems = 3)) { path -> (1..10).map { file(path, "$it.jpg") } }
-        assertEquals(3, index.items.size)
+    @Test fun skipsTooLongPaths() {
+        val index = scan(ScanLimits(maxPath = 5)) { path -> listOf(folder(path, "abc")) }
+        assertEquals(2, index.folders.size)
         assertTrue(index.truncated)
     }
 
-    @Test fun stopsAtFolderLimit() {
-        var calls = 0
-        val index = scan(ScanLimits(maxFolders = 5)) { path ->
-            calls++
-            listOf(folder(path, "a"), folder(path, "b"))
+    @Test fun hasNoLimitOnTheNumberOfFiles() {
+        val index = scan { path -> (1..120_000).map { file(path, "$it.jpg") } }
+        assertEquals(120_000, index.items.size)
+        assertFalse(index.truncated)
+    }
+
+    /** Te diep is geen reden om de volgende keer alles opnieuw te lezen. */
+    @Test fun reusesLeafFoldersAfterStoppingAtDepth() {
+        val visited = mutableListOf<String>()
+        val list = { path: NasPath ->
+            visited += path.path
+            when (path.path) {
+                "" -> listOf(folder(path, "blad"), folder(path, "diep"))
+                "blad" -> listOf(file(path, "1.jpg"))
+                else -> listOf(folder(path, "d"))
+            }
         }
-        assertEquals(5, calls)
-        assertTrue(index.truncated)
+        fun run(earlier: MediaIndex?) = runBlocking {
+            visited.clear()
+            MediaScanner(list, ScanLimits(maxDepth = 2), parallel = 1).scan(listOf(root), earlier)
+        }
+        val first = run(null)
+        val second = run(first)
+        assertEquals(listOf("", "diep", "diep/d"), visited)
+        assertEquals(first.items, second.items)
+        assertTrue(second.truncated)
     }
 
-    @Test fun defaultLimits() {
-        assertEquals(ScanLimits(10, 30_000, 10_000, 5_000), ScanLimits())
+    @Test fun fullScanReadsEverythingButKeepsTheSameObjects() {
+        var calls = 0
+        val list = { path: NasPath ->
+            calls++
+            if (path.isRoot) listOf(folder(path, "blad")) else listOf(file(path, "1.jpg"))
+        }
+        val scanner = MediaScanner(list, parallel = 1)
+        val first = runBlocking { scanner.scan(listOf(root)) }
+        val second = runBlocking { scanner.scan(listOf(root), first, full = true) }
+        assertEquals(4, calls)
+        assertSame(first.items.single(), second.items.single())
     }
 
     @Test fun skipsFoldersWithoutAccess() {

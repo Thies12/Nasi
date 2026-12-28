@@ -1,0 +1,218 @@
+package nl.nasi.app.data.backup
+
+import android.content.Context
+import androidx.work.ExistingWorkPolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import nl.nasi.app.data.nas.NasAccount
+import nl.nasi.app.data.nas.NasClient
+import nl.nasi.app.data.nas.NasPath
+import java.io.File
+
+private const val STOP_TIMEOUT_MS = 10_000L
+
+/** De fotoback-up zoals de rest van de app hem gebruikt. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class BackupManager(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val account: StateFlow<NasAccount?>,
+    private val client: () -> NasClient?,
+    /** Er is iets veranderd op de NAS. */
+    private val changed: () -> Unit,
+) {
+    val gallery = PhoneGallery(context)
+    private val scheduler = BackupScheduler(context)
+    private val notifications = BackupNotifications(context)
+    private val runner = BackupRunner(context, gallery, notifications)
+    private val trash = BackupTrash()
+    private val running = Mutex()
+    private val stores = HashMap<String, BackupStore>()
+
+    /** Leeg als niemand ingelogd is. */
+    val data: StateFlow<BackupData> = account
+        .flatMapLatest { if (it == null) flowOf(BackupData()) else storeFor(it).data }
+        .flowOn(Dispatchers.IO)
+        .stateIn(scope, SharingStarted.Eagerly, BackupData())
+
+    private val currentProgress = MutableStateFlow<BackupProgress?>(null)
+    val progress: StateFlow<BackupProgress?> = currentProgress.asStateFlow()
+
+    private val working = MutableStateFlow(false)
+    /** Waar zolang er verplaatst of teruggezet wordt. */
+    val busy: StateFlow<Boolean> = working.asStateFlow()
+
+    private val message = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = message.asStateFlow()
+
+    private val failed = MutableStateFlow<Map<NasPath, String>>(emptyMap())
+    /** Per foto wat er de laatste keer niet lukte. */
+    val failures: StateFlow<Map<NasPath, String>> = failed.asStateFlow()
+
+    private val review = MutableStateFlow(false)
+    val reviewRequested: StateFlow<Boolean> = review.asStateFlow()
+
+    fun requestReview() {
+        review.value = true
+    }
+
+    fun reviewShown() {
+        review.value = false
+    }
+
+    /** Bij het starten van de app en na inloggen: zorgen dat de avondronde gepland staat. */
+    fun start() {
+        scope.launch(Dispatchers.IO) {
+            val settings = store()?.data?.value?.settings ?: return@launch
+            if (settings.enabled) scheduler.nightly(settings, ExistingWorkPolicy.KEEP) else scheduler.cancel()
+        }
+    }
+
+    /** Bij uitloggen. De gegevens blijven, zodat opnieuw inloggen geen dubbele uploads geeft. */
+    suspend fun stop() {
+        scheduler.cancel()
+        withTimeoutOrNull(STOP_TIMEOUT_MS) { running.withLock { } }
+        notifications.cancelAll()
+        currentProgress.value = null
+        message.value = null
+        failed.value = emptyMap()
+        review.value = false
+    }
+
+    fun setEnabled(enabled: Boolean) = change { store ->
+        store.settings { it.copy(enabled = enabled, lastError = null) }
+        if (enabled) scheduler.nightly(store.data.value.settings, ExistingWorkPolicy.REPLACE) else scheduler.cancel()
+    }
+
+    fun setTime(hour: Int, minute: Int) = change { store ->
+        store.settings { it.copy(hour = hour, minute = minute) }
+        val settings = store.data.value.settings
+        if (settings.enabled) scheduler.nightly(settings, ExistingWorkPolicy.REPLACE)
+    }
+
+    fun setAlbums(albums: List<BackupAlbum>) = change { store -> store.settings { it.copy(albums = albums) } }
+
+    fun backupNow() {
+        if (!onWifi(context)) message.value = "De back-up begint zodra er wifi is."
+        scheduler.now()
+    }
+
+    fun noticeShown() {
+        message.value = null
+    }
+
+    /** Eén ronde; loopt er al een, dan wacht deze tot die klaar is. */
+    internal suspend fun run(
+        nightly: Boolean,
+        isStopped: () -> Boolean,
+        onProgress: (BackupProgress) -> Unit,
+    ): RunResult = running.withLock {
+        val nas = client() ?: return RunResult.DONE
+        val store = storeFor(nas.account)
+        if (!store.data.value.settings.enabled) return RunResult.DONE
+        val before = store.data.value.records.size
+        try {
+            val report = { now: BackupProgress ->
+                currentProgress.value = now
+                onProgress(now)
+            }
+            val result = runner.run(nas, store, report, isStopped)
+            // Alleen 's avonds, en alleen wat al 30 dagen in de prullenbak zit.
+            if (nightly && result == RunResult.DONE && onWifi(context)) trash.cleanUp(nas, store)
+            result
+        } catch (error: Exception) {
+            store.settings { it.copy(lastError = "Er ging iets mis bij de back-up.") }
+            RunResult.LATER
+        } finally {
+            currentProgress.value = null
+            if (store.data.value.records.size != before) changed()
+        }
+    }
+
+    internal fun planNext() {
+        val settings = store()?.data?.value?.settings ?: return
+        if (settings.enabled) scheduler.nightly(settings, ExistingWorkPolicy.APPEND_OR_REPLACE)
+    }
+
+    /** Staat een gevraagde foto weer op de telefoon, dan hoeft die vraag niet meer. */
+    fun recheck() = change { store ->
+        val access = galleryAccess(context)
+        if (access != GalleryAccess.NONE) {
+            val phone = gallery.read()
+            val albums = store.data.value.settings.albums.orEmpty().mapTo(HashSet()) { it.id }
+            val records = store.data.value.records
+            val plan = planBackup(phone.items, records, albums, access == GalleryAccess.FULL, phone.volumes)
+            store.replaceAll(plan.updated)
+            cancelAskWhenDone(store)
+        }
+    }
+
+    /** Deze blijven op de NAS staan. */
+    fun keep(records: List<BackupRecord>) = change { store ->
+        store.replaceAll(records.map { it to it.copy(status = BackupStatus.KEEP) })
+        cancelAskWhenDone(store)
+    }
+
+    /** [kept] blijft op de NAS staan, [remove] gaat naar de prullenbak. */
+    fun moveToTrash(remove: List<BackupRecord>, kept: List<BackupRecord>) = work { nas, store ->
+        store.replaceAll(kept.map { it to it.copy(status = BackupStatus.KEEP) })
+        val errors = trash.moveToTrash(nas, store, remove)
+        cancelAskWhenDone(store)
+        report(errors, "${remove.size - errors.size} naar de prullenbak.")
+    }
+
+    fun restore(records: List<BackupRecord>) = work { nas, store ->
+        val errors = trash.restore(nas, store, records)
+        report(errors, "${records.size - errors.size} teruggezet.")
+    }
+
+    private fun report(errors: Map<BackupRecord, String>, done: String) {
+        failed.value = errors.mapKeys { it.key.nasPath }
+        message.value = if (errors.isEmpty()) done else "$done Niet gelukt: ${errors.size}. ${errors.values.first()}"
+    }
+
+    private fun cancelAskWhenDone(store: BackupStore) {
+        if (store.data.value.withStatus(BackupStatus.ASK).isEmpty()) notifications.cancelAsk()
+    }
+
+    /** Loopt door als het scherm dat erom vroeg verdwijnt. */
+    private fun change(action: (BackupStore) -> Unit) {
+        scope.launch(Dispatchers.IO) { store()?.let(action) }
+    }
+
+    private fun work(action: (NasClient, BackupStore) -> Unit) {
+        if (!working.compareAndSet(false, true)) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val nas = client() ?: return@launch
+                action(nas, storeFor(nas.account))
+                changed()
+            } catch (error: Exception) {
+                message.value = "Er ging iets mis."
+            } finally {
+                working.value = false
+            }
+        }
+    }
+
+    private fun store(): BackupStore? = account.value?.let(::storeFor)
+
+    @Synchronized
+    private fun storeFor(account: NasAccount): BackupStore {
+        val name = backupFileName(account)
+        return stores.getOrPut(name) { BackupStore(File(context.filesDir, name)) }
+    }
+}

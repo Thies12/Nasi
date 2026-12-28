@@ -1,6 +1,8 @@
 package nl.nasi.app.data.nas
 
 import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msdtyp.FileTime
+import com.hierynomus.msfscc.fileinformation.FileBasicInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.smbj.share.DiskShare
@@ -17,6 +19,8 @@ internal class NasUpload(
     private val session: SmbSessionHolder,
     private val folder: NasPath,
     private val name: String,
+    /** Wijzigdatum die het bestand op de NAS krijgt, of null voor nu. */
+    private val modified: Long? = null,
 ) {
     private val temp = folder.child(".nasi-${UUID.randomUUID()}.part")
     private var created = false
@@ -28,6 +32,7 @@ internal class NasUpload(
                 try {
                     copy(input, file, size, onProgress, isCancelled)
                     checkNotCancelled(isCancelled)
+                    applyModified(file)
                     moveIntoPlace(share, file)
                 } finally {
                     if (share.isConnected) runCatching { file.close() }
@@ -68,6 +73,13 @@ internal class NasUpload(
         if (size != null && written < size) {
             throw NasException(NasException.Reason.OTHER, "Het bestand kon niet helemaal gelezen worden.")
         }
+    }
+
+    /** Alleen op het eigen tijdelijke bestand. Lukt het niet, dan is de upload nog steeds goed. */
+    private fun applyModified(file: File) {
+        val time = modified?.takeIf { it > 0 } ?: return
+        val keep = FileBasicInformation.DONT_SET
+        runCatching { file.setFileInformation(FileBasicInformation(keep, keep, FileTime.ofEpochMillis(time), keep, 0L)) }
     }
 
     private fun moveIntoPlace(share: DiskShare, file: File): NasPath {

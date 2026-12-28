@@ -9,7 +9,7 @@ private val NXM = Regex("""(?i)(?<![\p{L}\d])(\d{1,2})x(\d{2,3})(?!\d)""")
 private val SEASON_FOLDER = Regex("""(?i)^(?:(?:seizoen|season)[ ._-]*(\d{1,2})|s(\d{1,2}))$""")
 private val NUMBERED = Regex("""(?i)^(?:(?:aflevering|episode|ep|e)[ ._-]*)?(\d{1,3})(?!\d)""")
 
-private fun seasonOf(folder: String): Int? =
+internal fun seasonOf(folder: String): Int? =
     SEASON_FOLDER.find(folder.trim())?.groupValues?.drop(1)?.first { it.isNotEmpty() }?.toInt()
 
 private fun tidy(text: String): String =

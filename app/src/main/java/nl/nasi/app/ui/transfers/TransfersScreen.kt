@@ -39,7 +39,7 @@ fun TransfersScreen() {
 
     Scaffold(
         topBar = {
-            NasiTopBar("Overdracht") {
+            NasiTopBar("Overdracht", back = true) {
                 if (finished) TextButton(onClick = manager::clearFinished) { Text("Lijst opschonen") }
             }
         },

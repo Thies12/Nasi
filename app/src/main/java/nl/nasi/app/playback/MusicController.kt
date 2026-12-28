@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -24,10 +25,15 @@ data class MusicState(
     val title: String = "",
     val artist: String = "",
     val isPlaying: Boolean = false,
+    /** Wil afspelen, ook als het volgende nummer nog geladen wordt. */
+    val wantsPlay: Boolean = false,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val queue: List<NasEntry> = emptyList(),
     val index: Int = 0,
+    /** De echte buren in de wachtrij, ook met shuffle; null als er geen is. */
+    val previousIndex: Int? = null,
+    val nextIndex: Int? = null,
     val error: String? = null,
 )
 
@@ -147,10 +153,15 @@ class MusicController(context: Context) {
             title = metadata.title?.toString() ?: entry?.let { trackOf(it, null).title }.orEmpty(),
             artist = metadata.artist?.toString() ?: entry?.let { trackOf(it, null).artist }.orEmpty(),
             isPlaying = player.isPlaying,
+            wantsPlay = player.playWhenReady &&
+                player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED &&
+                player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
             queue = queue,
             index = player.currentMediaItemIndex,
+            previousIndex = player.previousMediaItemIndex.takeIf { it != C.INDEX_UNSET },
+            nextIndex = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET },
             error = player.playerError?.let(::describe),
         )
     }

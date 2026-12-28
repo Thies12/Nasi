@@ -12,6 +12,7 @@ import nl.nasi.app.AppContainer
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasClient
 import nl.nasi.app.data.nas.NasException
+import nl.nasi.app.data.nas.isReadOnly
 
 data class AccountForm(
     val address: String = "",
@@ -65,6 +66,6 @@ class AccountViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun checkShared(account: NasAccount) {
         if (account.sharedShare.isEmpty()) return
-        NasClient(account).use { it.checkShare(account.sharedShare) }
+        NasClient(account, account.isReadOnly()).use { it.checkShare(account.sharedShare) }
     }
 }

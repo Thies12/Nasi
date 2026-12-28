@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,7 +81,7 @@ fun ItemRow(item: UiItem, modifier: Modifier = Modifier, onClick: (() -> Unit)? 
             )
         },
         supportingContent = item.subtitle?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
-        leadingContent = item.cover?.let { { Thumbnail(it, Modifier.size(56.dp).clip(shapeOf(item))) } },
+        leadingContent = (item.picture ?: item.cover)?.let { { Thumbnail(it, Modifier.size(56.dp).clip(shapeOf(item))) } },
         trailingContent = if (item.folder == null || item.target is Target.Folder) null else ({ ItemMenu(item) }),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clickable { onClick?.invoke() ?: actions.follow(item.target) },
@@ -125,7 +126,9 @@ fun ItemTile(item: UiItem, ratio: Float, modifier: Modifier = Modifier, titles: 
         horizontalAlignment = if (item.round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (item.round) 1f else ratio).clip(shapeOf(item))) {
-            item.cover?.let { Thumbnail(it, Modifier.fillMaxSize()) }
+            // Een poster staat er helemaal in, niet bijgesneden.
+            val scale = if (item.picture != null) ContentScale.Fit else ContentScale.Crop
+            (item.picture ?: item.cover)?.let { Thumbnail(it, Modifier.fillMaxSize(), scale) }
             item.progress?.let {
                 LinearProgressIndicator(
                     progress = { it },

@@ -25,6 +25,8 @@ data class UiItem(
     val progress: Float? = null,
     /** Waar het staat, voor "Open map" en het filter Mijn map / Gezamenlijk. */
     val folder: NasPath? = null,
+    /** Poster om te tonen in plaats van [cover]; openen en sorteren blijven op [cover] gaan. */
+    val picture: NasEntry? = null,
 )
 
 /** Een groep met een kopje dat blijft staan; [label] komt in de ballon van de schuifbalk. */

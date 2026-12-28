@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.search
 
+import nl.nasi.app.ui.common.isWide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,14 +25,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.shell.Routes
+import nl.nasi.app.ui.theme.Retro
+import nl.nasi.app.ui.theme.Tint
 
-private class Tile(val label: String, val color: Color, val onClick: () -> Unit)
+private class Tile(val label: String, val tint: Tint, val onClick: () -> Unit)
 
 /** Recente zoekopdrachten en gekleurde tegels om te bladeren. */
 @Composable
@@ -40,18 +42,19 @@ fun BeforeTyping(onSearch: (String) -> Unit) {
     val actions = LocalActions.current
     val recent by container.uiPrefs.recentSearches.collectAsStateWithLifecycle()
     val account by container.account.collectAsStateWithLifecycle()
-    fun page(label: String, color: Long, route: String) = Tile(label, Color(color)) { actions.openPage(route) }
+    fun page(label: String, tint: Int, route: String) = Tile(label, Retro.tints[tint]) { actions.openPage(route) }
     val tiles = listOfNotNull(
-        page("Films", 0xFF7A2E55, Routes.videos(0)),
-        page("Series", 0xFF4B3A8F, Routes.videos(1)),
-        page("Artiesten", 0xFF1F5C52, Routes.music(0)),
-        page("Albums", 0xFF8A4A1F, Routes.music(1)),
-        page("Foto's per jaar", 0xFF1F4E79, Routes.photos(0)),
-        account?.let { Tile("Mijn map", Color(0xFF35543A)) { actions.openFolder(it.personalRoot) } },
-        account?.sharedRoot?.let { Tile("Gezamenlijk", Color(0xFF6B5B1E)) { actions.openFolder(it) } },
+        page("Films", 0, Routes.videos(0)),
+        page("Series", 6, Routes.videos(1)),
+        page("Artiesten", 2, Routes.music(0)),
+        page("Albums", 3, Routes.music(1)),
+        page("Foto's per jaar", 4, Routes.photos(0)),
+        account?.let { Tile("Mijn map", Retro.tints[5]) { actions.openFolder(it.personalRoot) } },
+        account?.sharedRoot?.let { Tile("Gezamenlijk", Retro.tints[7]) { actions.openFolder(it) } },
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= 600.dp) 4 else 2
+        val tall = if (isWide(maxWidth, maxHeight)) 128.dp else 88.dp
         LazyColumn(Modifier.fillMaxSize()) {
             if (recent.isNotEmpty()) {
                 item { Heading("Onlangs gezocht") }
@@ -75,10 +78,10 @@ fun BeforeTyping(onSearch: (String) -> Unit) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     rows[row].forEach { tile ->
                         Box(
-                            Modifier.weight(1f).heightIn(min = 88.dp).clip(MaterialTheme.shapes.medium)
-                                .background(tile.color).clickable(onClick = tile.onClick).padding(12.dp),
+                            Modifier.weight(1f).heightIn(min = tall).clip(MaterialTheme.shapes.medium)
+                                .background(tile.tint.base).clickable(onClick = tile.onClick).padding(12.dp),
                         ) {
-                            Text(tile.label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text(tile.label, style = MaterialTheme.typography.titleMedium, color = tile.tint.on)
                         }
                     }
                     repeat(columns - rows[row].size) { Spacer(Modifier.weight(1f)) }

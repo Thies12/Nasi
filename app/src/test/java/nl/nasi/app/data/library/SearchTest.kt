@@ -75,7 +75,7 @@ class SearchTest {
             println("zoeken '$query': $found treffers in $took ms")
             slowest = maxOf(slowest, took)
         }
-        println("opbouwen: $built ms, geheugen: $memory MB, ${index.docs.size} dingen")
+        println("opbouwen: $built ms, geheugen: $memory MB, ${index.docs.count()} dingen")
         assertTrue("$slowest ms", slowest < 500)
         assertTrue("$memory MB", memory < 100)
     }

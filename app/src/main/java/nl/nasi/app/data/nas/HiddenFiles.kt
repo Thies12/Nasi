@@ -9,5 +9,7 @@ internal object HiddenFiles {
         name.startsWith(".") || name.startsWith("@") || name.startsWith("#") ||
             name.equals("Thumbs.db", ignoreCase = true) ||
             name.equals("desktop.ini", ignoreCase = true) ||
+            // Eigen notities van het fotoprogramma Picasa; andere ini-bestanden blijven zichtbaar.
+            name.equals("Picasa.ini", ignoreCase = true) ||
             attributes and (HIDDEN or SYSTEM) != 0L
 }

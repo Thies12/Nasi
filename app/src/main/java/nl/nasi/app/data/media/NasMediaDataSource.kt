@@ -8,8 +8,17 @@ import nl.nasi.app.data.nas.NasFile
 internal class NasMediaDataSource(private val file: NasFile) : MediaDataSource() {
     private val reader = BlockReader(file, 256 * 1024)
 
-    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int =
+    /** De eerste leesfout; MediaMetadataRetriever slikt die zelf in en doet dan of er niets is. */
+    @Volatile
+    var failure: Throwable? = null
+        private set
+
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int = try {
         reader.read(position, buffer, offset, size)
+    } catch (error: Throwable) {
+        if (failure == null) failure = error
+        throw error
+    }
 
     override fun getSize(): Long = file.size
 

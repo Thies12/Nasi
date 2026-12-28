@@ -1,0 +1,64 @@
+package nl.nasi.app.ui.open
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import nl.nasi.app.data.nas.FileKind
+import nl.nasi.app.data.nas.NasEntry
+import nl.nasi.app.data.nas.NasException
+import nl.nasi.app.data.nas.NasPath
+import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.common.computed
+import nl.nasi.app.ui.common.displayName
+import nl.nasi.app.ui.home.FolderItem
+import nl.nasi.app.ui.home.HomeKind
+import nl.nasi.app.ui.home.homeShelves
+
+/** [files] is null zolang er geladen wordt. */
+data class FolderContents(
+    val title: String,
+    val files: List<NasEntry>? = null,
+    val error: String? = null,
+    val retry: () -> Unit = {},
+)
+
+private class Lookup(val item: FolderItem?)
+
+private class Listed(val files: List<NasEntry>? = null, val error: String? = null)
+
+/** Wat er in de map zit: uit de index, en anders rechtstreeks van de NAS. */
+@Composable
+fun folderContents(folder: NasPath, kind: HomeKind): FolderContents {
+    val container = LocalContainer.current
+    val account by container.account.collectAsStateWithLifecycle()
+    val library by container.library.collectAsStateWithLifecycle()
+    val catalog = library.catalog
+    val name = folder.displayName(account)
+    val found = computed("open:${folder.toUriString()}:$kind", catalog) {
+        Lookup(homeShelves(catalog, folder.share, kind).asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.path == folder })
+    } ?: return FolderContents(name)
+    found.item?.let { return FolderContents(it.title, it.files) }
+
+    var attempt by remember { mutableIntStateOf(0) }
+    val listed by produceState(Listed(), folder, kind, attempt) {
+        value = Listed()
+        value = try {
+            Listed(files = withContext(Dispatchers.IO) { container.requireClient().list(folder).filter { fits(it, kind) } })
+        } catch (error: NasException) {
+            Listed(error = error.message.orEmpty())
+        }
+    }
+    return FolderContents(name, listed.files, listed.error) { attempt++ }
+}
+
+private fun fits(entry: NasEntry, kind: HomeKind): Boolean = !entry.isFolder && when (kind) {
+    HomeKind.MUSIC -> entry.kind == FileKind.AUDIO
+    HomeKind.FILM -> entry.kind == FileKind.VIDEO
+    HomeKind.FILES -> true
+}

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -105,18 +104,9 @@ fun SearchScreen(within: NasPath?) {
         }
     }
     val title = if (within == null) "Zoeken" else "Zoeken in ${within.displayName(account)}"
-    Scaffold(topBar = { NasiTopBar(title, back = within != null) }) { padding ->
+    Scaffold(topBar = { NasiTopBar(title, back = true, search = false) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             SearchField(query) { query = it }
-            if (scanning != null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(
-                    "Nasi zoekt nog verder",
-                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             if (query.isBlank()) {
                 if (within == null) BeforeTyping { query = it }
                 else Message(Icons.Rounded.Search, "Zoek in deze map", "Ook in de mappen eronder.")
@@ -126,7 +116,11 @@ fun SearchScreen(within: NasPath?) {
             val found = results ?: return@Column
             if (found.best == null) {
                 if (found.query == query) {
-                    Message(Icons.Rounded.SearchOff, "Niets gevonden", "Probeer minder woorden, of een ander filter.")
+                    if (scanning != null) {
+                        Message(Icons.Rounded.SearchOff, "Nog even", "Je bestanden worden opgehaald.")
+                    } else {
+                        Message(Icons.Rounded.SearchOff, "Niets gevonden", "Probeer minder woorden, of een ander filter.")
+                    }
                 }
                 return@Column
             }

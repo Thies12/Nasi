@@ -58,7 +58,7 @@ fun songItem(track: Track, queue: List<NasEntry>, number: Boolean = false) = UiI
     folder = track.entry.path.parent,
 )
 
-fun videoItem(video: Video) = UiItem(
+fun videoItem(video: Video, poster: NasEntry? = null) = UiItem(
     key = "video:${video.entry.path.toUriString()}",
     title = video.title,
     subtitle = video.year?.toString() ?: formatDate(video.taken),
@@ -66,9 +66,10 @@ fun videoItem(video: Video) = UiItem(
     target = Target.File(video.entry),
     added = video.entry.modified,
     folder = video.entry.path.parent,
+    picture = poster,
 )
 
-fun seriesItem(series: Series) = UiItem(
+fun seriesItem(series: Series, poster: NasEntry? = null) = UiItem(
     key = "series:${series.key}",
     title = series.title,
     subtitle = counted(series.seasons.size, "seizoen", "seizoenen") + " · " +
@@ -77,7 +78,14 @@ fun seriesItem(series: Series) = UiItem(
     target = Target.Page(Routes.series(series.key)),
     added = series.added,
     folder = series.cover.path.parent,
+    picture = poster,
 )
+
+/** Maakt elk item pas als het in beeld komt; honderdduizenden tegels tegelijk passen niet in het geheugen. */
+private fun <T, R> lazyMap(source: List<T>, make: (T) -> R): List<R> = object : AbstractList<R>() {
+    override val size: Int get() = source.size
+    override fun get(index: Int): R = make(source[index])
+}
 
 /** Met [dated] staat de datum eronder; in de tijdlijn staan er geen namen bij. */
 fun photoItem(photo: Photo, origin: Origin = Origin.FOLDER, dated: Boolean = true) = UiItem(
@@ -93,7 +101,7 @@ fun photoItem(photo: Photo, origin: Origin = Origin.FOLDER, dated: Boolean = tru
 /** De tijdlijn met een kopje per maand. */
 fun photoSections(photos: List<Photo>, origin: Origin): List<Section> =
     photos.groupBy { it.year * 100 + it.month }.values.map { month ->
-        Section(monthLabel(month[0].year, month[0].month), month.map { photoItem(it, origin, dated = false) })
+        Section(monthLabel(month[0].year, month[0].month), lazyMap(month) { photoItem(it, origin, dated = false) })
     }
 
 fun folderItem(folder: NasEntry, account: NasAccount?, subtitle: String? = null) = UiItem(

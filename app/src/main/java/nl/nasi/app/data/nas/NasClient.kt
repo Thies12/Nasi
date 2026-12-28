@@ -10,9 +10,11 @@ import java.util.EnumSet
 
 /**
  * De toegang tot de NAS. Alle functies blokkeren (niet op de main thread aanroepen), mogen tegelijk
- * gebruikt worden en gooien [NasException]. Er is bewust geen verwijderen of hernoemen.
+ * gebruikt worden en gooien [NasException]. Er is bewust geen algemeen verwijderen of hernoemen: een bestand kan
+ * alleen verplaatst worden zonder iets te overschrijven, en alleen uit de prullenbak van Nasi echt weg.
+ * Met [readOnly] wordt er nooit iets op de NAS gezet: alles wat schrijft weigert meteen.
  */
-class NasClient(val account: NasAccount) : Closeable {
+class NasClient(val account: NasAccount, private val readOnly: Boolean = false) : Closeable {
     private val session = SmbSessionHolder(account)
 
     /** Gooit een fout als de NAS niet bereikbaar is of de login niet klopt. */
@@ -43,7 +45,9 @@ class NasClient(val account: NasAccount) : Closeable {
     fun openRead(path: NasPath): NasFile = NasFile(session, path)
 
     /** Vraagt de NAS of hier iets toegevoegd mag worden. Verandert niets. */
-    fun canWrite(folder: NasPath): Boolean = try {
+    fun canWrite(folder: NasPath): Boolean = !readOnly && mayAdd(folder)
+
+    private fun mayAdd(folder: NasPath): Boolean = try {
         session.retrying(folder.share) { share ->
             share.openDirectory(
                 folder.smbPath,
@@ -61,6 +65,7 @@ class NasClient(val account: NasAccount) : Closeable {
     }
 
     fun createFolder(parent: NasPath, name: String): NasPath {
+        checkWritable()
         val target = newChild(parent, name)
         try {
             session.once(parent.share) { it.mkdir(target.smbPath) }
@@ -69,6 +74,30 @@ class NasClient(val account: NasAccount) : Closeable {
             throw NasException(NasException.Reason.OTHER, "Er bestaat al iets met deze naam.", error)
         }
         return target
+    }
+
+    /** Maakt de mappen die nog ontbreken; wat er al is blijft staan. */
+    fun createFolders(path: NasPath) {
+        checkWritable()
+        NasFolders(session).create(path)
+    }
+
+    /**
+     * Verplaatst een bestand van precies [expectedSize] groot zonder iets te overschrijven en geeft de
+     * nieuwe plek terug.
+     */
+    fun moveFile(from: NasPath, to: NasPath, expectedSize: Long): NasPath {
+        checkWritable()
+        return NasFileChanges(session).move(from, to, expectedSize)
+    }
+
+    /** Verwijdert een bestand echt; kan alleen in de prullenbak van Nasi. */
+    fun deleteTrashed(path: NasPath, expectedSize: Long) {
+        checkWritable()
+        if (!NasTrash.contains(path)) {
+            throw NasException(NasException.Reason.OTHER, "Alleen uit de prullenbak kan iets verwijderd worden.")
+        }
+        NasFileChanges(session).delete(path, expectedSize)
     }
 
     /**
@@ -82,9 +111,11 @@ class NasClient(val account: NasAccount) : Closeable {
         size: Long?,
         onProgress: (Long) -> Unit = {},
         isCancelled: () -> Boolean = { false },
+        modified: Long? = null,
     ): NasPath {
+        checkWritable()
         newChild(folder, name)
-        return NasUpload(session, folder, name).run(input, size, onProgress, isCancelled)
+        return NasUpload(session, folder, name, modified).run(input, size, onProgress, isCancelled)
     }
 
     /** Kopieert een bestand naar [output]. [output] wordt niet gesloten. */
@@ -109,6 +140,10 @@ class NasClient(val account: NasAccount) : Closeable {
     }
 
     override fun close() = session.close()
+
+    private fun checkWritable() {
+        if (readOnly) throw NasException(NasException.Reason.OTHER, "Deze testversie kan alleen kijken.")
+    }
 
     private fun newChild(parent: NasPath, name: String): NasPath {
         if (!NasPath.isValidName(name)) throw NasException(NasException.Reason.OTHER, "Deze naam kan niet.")

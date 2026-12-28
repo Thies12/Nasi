@@ -1,5 +1,11 @@
 package nl.nasi.app.ui.panel
 
+import androidx.compose.animation.animateColorAsState
+import nl.nasi.app.ui.shell.barSpec
+import androidx.compose.foundation.shape.CircleShape
+import nl.nasi.app.ui.shell.Tab
+import nl.nasi.app.ui.shell.tabOf
+import nl.nasi.app.ui.theme.Tint
 import nl.nasi.app.ui.common.computed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -18,9 +24,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -50,11 +55,15 @@ import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.data.transfer.TransferState
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.displayName
+import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.shell.Routes
 
-/** Het paneel links: menu en mappenboom. */
+/**
+ * Het paneel links: menu en mappenboom. [tab] is gegeven als het paneel de onderbalk vervangt;
+ * [playing] is dan de kleur van wat er speelt, voor het gekozen onderdeel.
+ */
 @Composable
-fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, onNavigate: (String) -> Unit) {
+fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? = null, playing: Tint? = null, onNavigate: (String) -> Unit) {
     val container = LocalContainer.current
     val account by container.account.collectAsStateWithLifecycle()
     val state by tree.state.collectAsStateWithLifecycle()
@@ -72,14 +81,15 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, onNavigate:
     ) {
         LazyColumn(Modifier.weight(1f)) {
             item { Title(account?.user.orEmpty()) }
-            item { Entry("Start", Icons.Rounded.Home, route == Routes.START) { onNavigate(Routes.START) } }
+            item { HomeEntry(Tab.MUSIC, Icons.Rounded.LibraryMusic, route, tab, playing, onNavigate) }
+            item { HomeEntry(Tab.FILM, Icons.Rounded.Movie, route, tab, playing, onNavigate) }
+            item { HomeEntry(Tab.FILES, Icons.Rounded.Folder, route, tab, playing, onNavigate) }
             item {
-                Entry("Zoeken", Icons.Rounded.Search, route == Routes.SEARCH) { onNavigate(Routes.SEARCH_ALL) }
+                val tint = Tab.FILES.tint.takeIf { tab != null }
+                Entry("Foto's per maand", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS, tint = tint) {
+                    onNavigate(Routes.photos())
+                }
             }
-            item { Entry("Bibliotheek", Icons.Rounded.CollectionsBookmark, route == Routes.LIBRARY) { onNavigate(Routes.LIBRARY) } }
-            item { Entry("Video's", Icons.Rounded.Movie, route == Routes.VIDEOS) { onNavigate(Routes.videos()) } }
-            item { Entry("Foto's", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS) { onNavigate(Routes.photos()) } }
-            item { Entry("Muziek", Icons.Rounded.LibraryMusic, route == Routes.MUSIC) { onNavigate(Routes.music()) } }
             item { Heading("Mappen") }
             items(rows, key = { it.key }) { row ->
                 when (row) {
@@ -98,16 +108,32 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, onNavigate:
         }
         // Altijd in beeld, hoe lang de mappenboom ook is.
         HorizontalDivider()
-        Entry("Overdracht", Icons.Rounded.SwapVert, route == Routes.TRANSFERS, active) { onNavigate(Routes.TRANSFERS) }
-        Entry("Instellingen", Icons.Rounded.Settings, route == Routes.SETTINGS) { onNavigate(Routes.SETTINGS) }
+        val backupRoutes = listOf(Routes.BACKUP, Routes.BACKUP_REVIEW, Routes.BACKUP_TRASH)
+        Entry("Fotoback-up", Icons.Rounded.Backup, route in backupRoutes, tint = Tab.FILES.tint.takeIf { tab != null }) { onNavigate(Routes.BACKUP) }
+        Entry("Overdracht", Icons.Rounded.SwapVert, route == Routes.TRANSFERS, active, Tab.MUSIC.tint.takeIf { tab != null }) { onNavigate(Routes.TRANSFERS) }
+        Entry("Instellingen", Icons.Rounded.Settings, route == Routes.SETTINGS, tint = Tab.FILM.tint.takeIf { tab != null }) { onNavigate(Routes.SETTINGS) }
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
+private fun HomeEntry(entry: Tab, icon: ImageVector, route: String?, tab: Tab?, playing: Tint?, onNavigate: (String) -> Unit) {
+    // Vervangt het paneel de onderbalk, dan blijft het onderdeel ook gekozen op de schermen eronder.
+    val selected = if (tab == null) route == entry.route else tabOf(route) == entry && route != Routes.PHOTOS
+    var tint = entry.tint.takeIf { tab != null }
+    if (tint != null) {
+        // Dezelfde pil als in de onderbalk.
+        val base by animateColorAsState(playing?.second ?: tint.base, barSpec(), label = "pil")
+        val on by animateColorAsState(playing?.onSecond ?: tint.on, barSpec(), label = "op pil")
+        tint = Tint(base, on, tint.second, tint.onSecond)
+    }
+    Entry(entry.kind.label, icon, selected, tint = tint) { onNavigate(entry.route) }
+}
+
+@Composable
 private fun Title(user: String) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(56.dp), tint = Color.Unspecified)
+        Icon(painterResource(R.drawable.ic_nasi), null, Modifier.padding(6.dp).size(44.dp), tint = Color.Unspecified)
         Spacer(Modifier.width(8.dp))
         Column {
             Text("Nasi", style = MaterialTheme.typography.titleLarge)
@@ -127,18 +153,34 @@ private fun Heading(text: String) {
 }
 
 @Composable
-private fun Entry(label: String, icon: ImageVector, selected: Boolean, count: Int = 0, onClick: () -> Unit) {
+private fun Entry(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    count: Int = 0,
+    tint: Tint? = null,
+    onClick: () -> Unit,
+) {
     NavigationDrawerItem(
         label = { Text(label) },
         selected = selected,
         onClick = onClick,
         icon = { Icon(icon, null) },
         badge = if (count > 0) ({ Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$count") } }) else null,
-        shape = MaterialTheme.shapes.medium,
+        shape = if (tint == null) MaterialTheme.shapes.medium else CircleShape,
         modifier = Modifier.padding(horizontal = 8.dp),
-        colors = NavigationDrawerItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.primary,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-        ),
+        colors = if (tint == null) {
+            NavigationDrawerItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = tint.base,
+                selectedIconColor = tint.on,
+                selectedTextColor = tint.on,
+                selectedBadgeColor = tint.on,
+            )
+        },
     )
 }

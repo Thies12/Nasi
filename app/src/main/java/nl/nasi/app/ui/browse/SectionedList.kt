@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.browse
 
+import nl.nasi.app.ui.common.isWide
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -62,25 +63,29 @@ fun SectionedList(
     LaunchedEffect(scrollTop) { scrollTop.collect { state.animateScrollToItem(0) } }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val gap = if (layout.titles) 12.dp else 4.dp
-        val columns = layout.tile?.let { ((maxWidth - 24.dp + gap) / (it + gap)).toInt().coerceAtLeast(2) } ?: 1
+        // Op een breed scherm mogen de tegels wat groter.
+        val tile = layout.tile?.let { if (isWide(maxWidth, maxHeight)) it * 1.2f else it }
+        val columns = tile?.let { ((maxWidth - 24.dp + gap) / (it + gap)).toInt().coerceAtLeast(2) } ?: 1
         LaunchedEffect(columns) { onColumns(columns) }
         val positions = remember(sections, columns, top.size) { headerPositions(sections, columns, top.size) }
-        val grid = remember(sections, columns) { sections.map { it.items.chunked(columns) } }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             top.forEachIndexed { index, content -> item(key = "top$index") { content() } }
-            sections.forEachIndexed { at, section ->
+            sections.forEach { section ->
                 if (section.header != null) stickyHeader(key = "h:${section.header}") { Header(section.header) }
                 if (layout.tile == null) {
                     items(section.items.size, key = { section.items[it].key }) { ItemRow(section.items[it]) }
                 } else {
-                    val rows = grid[at]
-                    items(rows.size, key = { rows[it].first().key }) { index ->
+                    // Niet vooraf in rijen knippen: dat zou elk item meteen maken.
+                    val count = section.items.size
+                    fun row(index: Int) = section.items.subList(index * columns, minOf((index + 1) * columns, count))
+                    items((count + columns - 1) / columns, key = { section.items[it * columns].key }) { index ->
+                        val cells = row(index)
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = gap / 2),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
-                            rows[index].forEach { ItemTile(it, layout.ratio, Modifier.weight(1f), layout.titles) }
-                            repeat(columns - rows[index].size) { Spacer(Modifier.weight(1f)) }
+                            cells.forEach { ItemTile(it, layout.ratio, Modifier.weight(1f), layout.titles) }
+                            repeat(columns - cells.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

@@ -3,6 +3,7 @@ package nl.nasi.app.data.library
 import nl.nasi.app.data.index.MediaIndex
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
+import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.data.nas.NaturalOrder
 
 data class Video(val entry: NasEntry, val title: String, val year: Int? = null) {
@@ -30,16 +31,19 @@ data class Catalog(
     val photos: List<Photo> = emptyList(),
     val folders: List<NasEntry> = emptyList(),
     val documents: List<NasEntry> = emptyList(),
+    /** Per video de poster, als die er is. Posters staan niet tussen de foto's. */
+    val posters: Map<NasPath, NasEntry> = emptyMap(),
 ) {
     val videos: List<Video> by lazy { films + homeVideos + otherVideos }
 
     /** Houdt de vorige lijsten vast waar niets veranderde, zodat schermen daarvoor niet opnieuw rekenen. */
     fun reusing(old: Catalog): Catalog {
-        fun <T> keep(new: List<T>, previous: List<T>) = if (new == previous) previous else new
+        fun <T> keep(new: T, previous: T) = if (new == previous) previous else new
         return Catalog(
             keep(tracks, old.tracks), keep(albums, old.albums), keep(artists, old.artists), keep(films, old.films),
             keep(series, old.series), keep(homeVideos, old.homeVideos), keep(otherVideos, old.otherVideos),
             keep(photos, old.photos), keep(folders, old.folders), keep(documents, old.documents),
+            keep(posters, old.posters),
         )
     }
 }
@@ -63,6 +67,8 @@ private fun kindOf(entry: NasEntry, clean: CleanTitle): Kind {
 fun buildCatalog(index: MediaIndex?, tags: Map<String, TrackTags>): Catalog {
     if (index == null) return Catalog()
     val tracks = ArrayList<Track>()
+    // Nummers uit dezelfde map delen het pad van het album.
+    val folders = HashMap<NasPath, NasPath>()
     val videos = HashMap<Kind, MutableList<Video>>()
     val episodes = LinkedHashMap<String, MutableList<Pair<String, Episode>>>()
     val photos = ArrayList<NasEntry>()
@@ -71,7 +77,7 @@ fun buildCatalog(index: MediaIndex?, tags: Map<String, TrackTags>): Catalog {
         when (entry.kind) {
             FileKind.AUDIO -> {
                 val tag = tags[entry.path.toUriString()]?.takeIf { it.modified == entry.modified && it.size == entry.size }
-                tracks.add(trackOf(entry, tag))
+                tracks.add(trackOf(entry, tag) { folders.getOrPut(it) { it } })
             }
             FileKind.VIDEO -> {
                 val episode = parseEpisode(entry.path)
@@ -91,20 +97,29 @@ fun buildCatalog(index: MediaIndex?, tags: Map<String, TrackTags>): Catalog {
         }
     }
     val albums = albumsOf(tracks)
+    val allSeries = episodes.map { (key, list) ->
+        val ordered = list.map { it.second }
+            .sortedWith(compareBy<Episode> { it.season }.thenBy { it.number }.thenBy(NaturalOrder) { it.entry.name })
+        Series(key, list.first().first, ordered)
+    }
+    val posters = findPosters(
+        photos,
+        (videos[Kind.FILM].orEmpty() + videos[Kind.OTHER].orEmpty()).map { it.entry },
+        videos[Kind.HOME].orEmpty().map { it.entry },
+        allSeries,
+    )
+    val used = posters.values.mapTo(HashSet()) { it.path }
     return Catalog(
         tracks = tracks,
         albums = albums,
         artists = artistsOf(tracks, albums),
         films = videos[Kind.FILM].orEmpty(),
-        series = episodes.map { (key, list) ->
-            val ordered = list.map { it.second }
-                .sortedWith(compareBy<Episode> { it.season }.thenBy { it.number }.thenBy(NaturalOrder) { it.entry.name })
-            Series(key, list.first().first, ordered)
-        },
+        series = allSeries,
         homeVideos = videos[Kind.HOME].orEmpty(),
         otherVideos = videos[Kind.OTHER].orEmpty(),
-        photos = timeline(photos),
+        photos = timeline(photos.filter { it.path !in used }),
         folders = index.folders,
         documents = documents,
+        posters = posters,
     )
 }

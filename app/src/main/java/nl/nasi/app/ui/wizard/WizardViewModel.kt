@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import nl.nasi.app.AppContainer
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasClient
+import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.NasFinder
 import nl.nasi.app.data.nas.NasShare
@@ -118,7 +119,8 @@ class WizardViewModel(
 
     private fun connect(): List<NasShare>? {
         client?.close()
-        val fresh = NasClient(account())
+        val target = account()
+        val fresh = NasClient(target, target.isReadOnly())
         client = fresh
         fresh.testLogin()
         return fresh.listShares()

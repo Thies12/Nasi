@@ -1,6 +1,5 @@
 package nl.nasi.app.ui.common
 
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -8,7 +7,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.animation.core.animateFloatAsState
-import android.provider.Settings
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +48,7 @@ fun PosterCard(
     onLongClick: (() -> Unit)? = null,
     isSelected: Boolean = false,
     progress: Float? = null,
+    picture: @Composable (Modifier) -> Unit = { Thumbnail(entry, it) },
     overlay: @Composable () -> Unit = {},
 ) {
     val touches = remember { MutableInteractionSource() }
@@ -74,7 +73,7 @@ fun PosterCard(
             },
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(MaterialTheme.shapes.medium)) {
-            Thumbnail(entry, Modifier.fillMaxSize())
+            picture(Modifier.fillMaxSize())
             if (progress != null) {
                 LinearProgressIndicator(
                     progress = { progress },
@@ -105,13 +104,6 @@ fun PosterCard(
             )
         }
     }
-}
-
-/** Niet als iemand animaties op het apparaat heeft uitgezet. */
-@Composable
-private fun motionAllowed(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    return Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
 }
 
 @Composable

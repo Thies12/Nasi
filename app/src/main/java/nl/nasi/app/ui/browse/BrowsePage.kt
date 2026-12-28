@@ -31,7 +31,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,7 +81,7 @@ fun ShareFilter.share(account: NasAccount?): String? = when (this) {
     ShareFilter.SHARED -> account?.sharedShare
 }
 
-/** Video's, Foto's, Muziek en Bibliotheek: chips, filter, sorteren en een lange lijst. */
+/** Video's, Foto's, Muziek: chips, filter, sorteren en een lange lijst. */
 @Composable
 fun BrowsePage(title: String, chips: List<Chip>, initial: Int = 0, back: Boolean = false) {
     val container = LocalContainer.current
@@ -95,7 +94,6 @@ fun BrowsePage(title: String, chips: List<Chip>, initial: Int = 0, back: Boolean
     Scaffold(topBar = { NasiTopBar(title, back = back, cast = true) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Chips(chips.map { it.label }, chip) { chip = it }
-            if (scanning != null) LinearProgressIndicator(Modifier.fillMaxWidth())
             holder.SaveableStateProvider(chip) {
                 Content(chips[chip], chip, filter, scanning != null) { filter = it }
             }
@@ -173,8 +171,9 @@ private fun Content(chip: Chip, index: Int, filter: ShareFilter, scanning: Boole
         return
     }
     if (sections.all { it.items.isEmpty() }) {
-        val text = if (scanning) "Nasi zoekt nog verder." else "Trek op Start omlaag om opnieuw te zoeken."
-        Message(Icons.Rounded.SearchOff, "Niets gevonden", text)
+        val title = if (scanning) "Nog even" else "Niets gevonden"
+        val text = if (scanning) "Je bestanden worden opgehaald." else "Trek op een hoofdscherm omlaag om opnieuw te zoeken."
+        Message(Icons.Rounded.SearchOff, title, text)
         return
     }
     SectionedList(sections, layout, state = state, onColumns = { columns = it })

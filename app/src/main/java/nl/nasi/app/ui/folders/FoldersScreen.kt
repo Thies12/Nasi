@@ -35,7 +35,7 @@ fun FoldersScreen(tree: TreeViewModel) {
     LaunchedEffect(scrollTop) { scrollTop.collect { list.animateScrollToItem(0) } }
     val roots = account?.roots.orEmpty()
     val rows = computed("tree-tab", roots, state) { treeRows(roots, state) }.orEmpty()
-    Scaffold(topBar = { NasiTopBar("Mappen") }) { padding ->
+    Scaffold(topBar = { NasiTopBar("Mappen", back = true) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), state = list) {
             items(rows, key = { it.key }) { row ->
                 when (row) {

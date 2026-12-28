@@ -38,7 +38,7 @@ private val LEADING_NUMBER = Regex("""^(?:(\d)-)?(\d{1,3})(?:\s*[-.)_]\s*|\s+)(?
 private val GENERIC = setOf("muziek", "music", "audio", "mp3", "liedjes", "downloads", "download", "")
 
 /** Wat niet in de tags staat komt uit de mappen en de naam: Artiest/Album/01 Titel. */
-fun trackOf(entry: NasEntry, tags: TrackTags?): Track {
+fun trackOf(entry: NasEntry, tags: TrackTags?, shared: (NasPath) -> NasPath = { it }): Track {
     var folder = entry.path.parent!!
     val discFolder = DISC_FOLDER.find(folder.name)?.takeIf { !folder.isRoot }
     if (discFolder != null) folder = folder.parent!!
@@ -64,7 +64,7 @@ fun trackOf(entry: NasEntry, tags: TrackTags?): Track {
         disc = tags?.disc ?: discFolder?.groupValues?.get(1)?.toInt() ?: number?.groupValues?.get(1)?.toIntOrNull(),
         year = tags?.year,
         durationMs = tags?.durationMs,
-        albumFolder = folder,
+        albumFolder = shared(folder),
     )
 }
 

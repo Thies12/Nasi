@@ -1,114 +1,143 @@
 package nl.nasi.app.ui.music
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
-import kotlinx.coroutines.delay
-import nl.nasi.app.playback.MusicController
-import nl.nasi.app.playback.MusicState
-import nl.nasi.app.ui.common.formatTime
+import nl.nasi.app.ui.theme.Tint
 
-/** Schuifbalk met de tijd. */
+/** Shuffle, vorige, afspelen, volgende en de nummers. */
 @Composable
-fun Scrubber(music: MusicController) {
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragged by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            position = music.position
-            duration = music.duration
-            delay(500)
-        }
-    }
-    val shown = if (dragging) dragged else position.toFloat()
-    Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = shown.coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
-            onValueChange = {
-                dragging = true
-                dragged = it
-            },
-            onValueChangeFinished = {
-                music.seekTo(dragged.toLong())
-                position = dragged.toLong()
-                dragging = false
-            },
-            valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-            modifier = Modifier.semantics { contentDescription = "Plek in het nummer" },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val style = MaterialTheme.typography.labelMedium
-            Text(formatTime(shown.toLong()), style = style)
-            Text(formatTime(duration), style = style)
+fun TransportButtons(source: PlayerSource, tint: Tint, onList: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val modes = source.modes
+        // Een lege plek houdt de grote knop in het midden.
+        if (modes != null) ShuffleButton(modes, tint) else Spacer(Modifier.size(48.dp))
+        SkipButton(source, tint, forward = false)
+        PlayButton(source, tint)
+        SkipButton(source, tint, forward = true)
+        if (onList != null) {
+            IconButton(onClick = onList) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Nummers", tint = tint.on) }
+        } else {
+            Spacer(Modifier.size(48.dp))
         }
     }
 }
 
 @Composable
-fun PlayerButtons(state: MusicState, music: MusicController, big: Boolean = false) {
-    val skip = if (big) 48.dp else 36.dp
-    val main = if (big) 56.dp else 40.dp
-    val accent = MaterialTheme.colorScheme.primary
-    val plain = MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+private fun PlayButton(source: PlayerSource, tint: Tint) {
+    FilledIconButton(
+        onClick = source::togglePlay,
+        modifier = Modifier.size(72.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = tint.on, contentColor = tint.base),
     ) {
-        IconButton(onClick = music::toggleShuffle) {
-            Icon(
-                Icons.Rounded.Shuffle,
-                if (state.shuffle) "Shuffle staat aan" else "Shuffle staat uit",
-                tint = if (state.shuffle) accent else plain,
+        if (source.isPlaying) {
+            Icon(Icons.Rounded.Pause, "Pauzeren", Modifier.size(38.dp))
+        } else {
+            Icon(Icons.Rounded.PlayArrow, "Afspelen", Modifier.size(38.dp))
+        }
+    }
+}
+
+@Composable
+private fun SkipButton(source: PlayerSource, tint: Tint, forward: Boolean) {
+    val icon = when {
+        source.skips -> if (forward) Icons.Rounded.Forward10 else Icons.Rounded.Replay10
+        else -> if (forward) Icons.Rounded.SkipNext else Icons.Rounded.SkipPrevious
+    }
+    val label = when {
+        source.skips -> if (forward) "10 seconden vooruit" else "10 seconden terug"
+        else -> if (forward) "Volgende" else "Vorige"
+    }
+    IconButton(onClick = if (forward) source::next else source::previous) {
+        Icon(icon, label, Modifier.size(32.dp), tint.on)
+    }
+}
+
+@Composable
+fun ShuffleButton(modes: PlayModes, tint: Tint) {
+    val label = if (modes.shuffle) "Shuffle staat aan" else "Shuffle staat uit"
+    ModeButton(Icons.Rounded.Shuffle, label, modes.shuffle, tint, modes.toggleShuffle)
+}
+
+@Composable
+fun RepeatButton(modes: PlayModes, tint: Tint) {
+    val label = when (modes.repeatMode) {
+        Player.REPEAT_MODE_ONE -> "Herhaalt dit nummer"
+        Player.REPEAT_MODE_ALL -> "Herhaalt de lijst"
+        else -> "Herhalen staat uit"
+    }
+    val icon = if (modes.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
+    ModeButton(icon, label, modes.repeatMode != Player.REPEAT_MODE_OFF, tint, modes.nextRepeat)
+}
+
+/** Staat hij aan, dan een rondje in de tweede kleur. */
+@Composable
+private fun ModeButton(icon: ImageVector, label: String, on: Boolean, tint: Tint, onClick: () -> Unit) {
+    IconButton(onClick = onClick, Modifier.background(if (on) tint.second else Color.Transparent, CircleShape)) {
+        Icon(icon, label, tint = if (on) tint.onSecond else tint.on)
+    }
+}
+
+/** De naam van de tv en het volume. */
+@Composable
+fun TvRow(tv: TvInfo, tint: Tint) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Tv, null, Modifier.padding(end = 8.dp).size(20.dp), tint = tint.on)
+            Text("Speelt op ${tv.deviceName}", color = tint.on, style = MaterialTheme.typography.labelLarge)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.padding(end = 8.dp), tint = tint.on)
+            Slider(
+                value = tv.volume,
+                onValueChange = tv.setVolume,
+                colors = SliderDefaults.colors(
+                    thumbColor = tint.on,
+                    activeTrackColor = tint.on,
+                    inactiveTrackColor = tint.on.copy(alpha = 0.3f),
+                ),
+                modifier = Modifier.semantics { contentDescription = "Volume van de tv" },
             )
-        }
-        IconButton(onClick = music::previous, Modifier.size(skip + 16.dp)) { Icon(Icons.Rounded.SkipPrevious, "Vorige", Modifier.size(skip)) }
-        FilledIconButton(onClick = music::togglePlay, Modifier.size(if (big) 96.dp else 68.dp)) {
-            if (state.isPlaying) {
-                Icon(Icons.Rounded.Pause, "Pauzeren", Modifier.size(main))
-            } else {
-                Icon(Icons.Rounded.PlayArrow, "Afspelen", Modifier.size(main))
-            }
-        }
-        IconButton(onClick = music::next, Modifier.size(skip + 16.dp)) { Icon(Icons.Rounded.SkipNext, "Volgende", Modifier.size(skip)) }
-        IconButton(onClick = music::nextRepeatMode) {
-            when (state.repeatMode) {
-                Player.REPEAT_MODE_ONE -> Icon(Icons.Rounded.RepeatOne, "Herhaalt dit nummer", tint = accent)
-                Player.REPEAT_MODE_ALL -> Icon(Icons.Rounded.Repeat, "Herhaalt de lijst", tint = accent)
-                else -> Icon(Icons.Rounded.Repeat, "Herhalen staat uit")
-            }
         }
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.ErrorMessage
@@ -99,7 +100,7 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
                     },
                 )
             } else {
-                NasiTopBar(folder.displayName(account), back = !folder.isRoot, cast = true) {
+                NasiTopBar(folder.displayName(account), back = !folder.isRoot, cast = true, search = false) {
                     IconButton(onClick = { actions.openPage(Routes.searchIn(folder)) }) {
                         Icon(Icons.Rounded.Search, "Zoek in deze map")
                     }
@@ -124,7 +125,7 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
             FolderToolbar(view, state.canWrite == true, container.uiPrefs::set) { newFolder = true }
             if (state.canWrite == false) {
                 Text(
-                    "Alleen de beheerder kan hier iets toevoegen.",
+                    if (account?.isReadOnly() == true) "Testversie: alleen kijken." else "Alleen de beheerder kan hier iets toevoegen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

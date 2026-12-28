@@ -15,6 +15,8 @@ val keystore = Properties().apply {
     if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
 }
 
+val proef = findProperty("nasi.proef") == "true"
+
 android {
     namespace = "nl.nasi.app"
     compileSdk = 36
@@ -24,11 +26,13 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 2
-        versionName = findProperty("nasi.versionName") as String? ?: "1.1.0"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 3
+        versionName = findProperty("nasi.versionName") as String? ?: "1.2.0"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
-        // Chromecast is nog niet af: uit, tenzij je met -Pnasi.cast=true bouwt.
-        buildConfigField("boolean", "CAST", "false")
+        // Chromecast staat aan; met -Pnasi.cast=false bouw je zonder.
+        buildConfigField("boolean", "READ_ONLY", "false")
+        buildConfigField("String", "WRITABLE_TEST_NAS", "\"\"")
+        buildConfigField("boolean", "CAST", (findProperty("nasi.cast") != "false").toString())
     }
 
     signingConfigs {
@@ -44,10 +48,15 @@ android {
 
     buildTypes {
         debug {
+            // De testversie zet nooit iets op een echte NAS; alleen de test-NAS van de emulator mag beschreven worden.
+            buildConfigField("boolean", "READ_ONLY", "true")
+            buildConfigField("String", "WRITABLE_TEST_NAS", "\"10.0.2.2:1445\"")
+            // Naast de uitgebrachte app te installeren; met -Pnasi.proef=true als aparte proefversie.
+            applicationIdSuffix = if (proef) ".proef" else ".test"
             // Alleen in testversies kan een nep-updateserver opgegeven worden.
             val testApi = findProperty("nasi.updateApi") as String? ?: UPDATE_API
             buildConfigField("String", "UPDATE_API", "\"$testApi\"")
-            buildConfigField("boolean", "CAST", (findProperty("nasi.cast") == "true").toString())
+            buildConfigField("boolean", "CAST", (findProperty("nasi.cast") != "false").toString())
         }
         release {
             isMinifyEnabled = true
@@ -56,6 +65,9 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
+
+    // De proefversie heeft een eigen naam.
+    if (proef) sourceSets.getByName("debug").res.setSrcDirs(listOf("src/proef/res"))
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -78,6 +90,14 @@ android {
         unitTests.all {
             // De integratietests hangen van de testserver af: altijd opnieuw draaien.
             it.outputs.upToDateWhen { false }
+            // De proef met heel veel bestanden draait alleen met -Pnasi.groot=500000 (het aantal), met weinig
+            // geheugen; meer of minder met -Pnasi.heap=512m.
+            val large = findProperty("nasi.groot") as String?
+            if (large != null) {
+                it.maxHeapSize = findProperty("nasi.heap") as String? ?: "256m"
+                it.systemProperty("nasi.groot", large)
+                it.testLogging.showStandardStreams = true
+            }
         }
     }
 }

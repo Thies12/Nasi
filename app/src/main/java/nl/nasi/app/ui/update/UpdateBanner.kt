@@ -1,12 +1,13 @@
 package nl.nasi.app.ui.update
 
+import nl.nasi.app.ui.theme.thinBorder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +55,13 @@ fun UpdateBanner() {
 
 @Composable
 private fun Banner(release: Release, message: String?, isError: Boolean = false, action: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
+    // Een effen vlak met een donker kader in plaats van een grijze kaart.
+    Surface(
+        Modifier.fillMaxWidth().padding(16.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = thinBorder(),
+    ) {
         Column(Modifier.padding(16.dp)) {
             Text("Nieuwe versie klaar", style = MaterialTheme.typography.titleMedium)
             Text("Versie ${release.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)

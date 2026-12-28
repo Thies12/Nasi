@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import nl.nasi.app.data.index.INDEX_VERSION
 import nl.nasi.app.data.index.IndexStore
 import nl.nasi.app.data.index.MediaIndex
 import nl.nasi.app.data.nas.NasAccount
@@ -98,6 +99,30 @@ class MediaIndexerTest {
         indexer.load(account)
         assertTrue(seen.isNotEmpty() && seen.all { it == old })
         assertEquals(4, indexer.index.value!!.items.size)
+    }
+
+    @Test fun savesAtMostEveryFifteenSeconds() {
+        indexer(folders = 6, millis = 4_000).refresh()
+        assertEquals(7, store.load(account)!!.items.size)
+    }
+
+    /** Alleen een verouderde index (ook een vroeger afgekapte) wordt helemaal opnieuw gelezen. */
+    @Test fun onlyAnOutdatedIndexIsReadAgainCompletely() {
+        fun readAfter(old: MediaIndex): Int {
+            seen.clear()
+            store.save(account, old)
+            indexer(folders = 2, millis = 100).load(account)
+            return seen.size
+        }
+        // De mappen m1 en m2 staan ongewijzigd in de vorige index: die hoeven niet opnieuw.
+        val known = MediaIndex(
+            scannedAt = 5,
+            truncated = true,
+            folders = (1..2).map { NasEntry(root.child("m$it"), true, 0, 0) },
+            version = INDEX_VERSION,
+        )
+        assertEquals(1, readAfter(known))
+        assertEquals(3, readAfter(known.copy(version = 1)))
     }
 
     @Test fun failedRescanKeepsTheCompleteIndex() {

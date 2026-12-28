@@ -16,6 +16,7 @@ import nl.nasi.app.data.index.IndexStore
 import nl.nasi.app.data.index.MediaIndex
 import nl.nasi.app.data.index.MediaScanner
 import nl.nasi.app.data.index.ScanProgress
+import nl.nasi.app.data.index.isDirectlyIn
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasException
@@ -27,6 +28,8 @@ class ScanSource(val account: NasAccount, val list: (NasPath) -> List<NasEntry>)
 
 private const val STALE_MS = 6L * 60 * 60 * 1000
 private const val PUBLISH_EVERY_MS = 1_000L
+private const val PUBLISH_SLOWEST_MS = 5_000L
+private const val SAVE_EVERY_MS = 15_000L
 
 /**
  * Houdt de index van de ingelogde persoon bij. Is er nog geen volledige index, dan komt wat gevonden is al
@@ -82,12 +85,17 @@ class MediaIndexer(
         scope.launch(dispatcher) {
             val index = current.value ?: return@launch
             if (running.value != null || index.partial) return@launch
+            if (sameContent(index, folder, entries)) return@launch
             val updated = index.withFolder(folder, entries)
-            if (updated.items.toSet() == index.items.toSet() && updated.folders.toSet() == index.folders.toSet()) {
-                return@launch
-            }
             if (current.compareAndSet(index, updated)) runCatching { store.save(account, updated) }
         }
+    }
+
+    /** Alleen wat direct in [folder] zit vergelijken; dat is veel minder dan de hele index. */
+    private fun sameContent(index: MediaIndex, folder: NasPath, entries: List<NasEntry>): Boolean {
+        fun inFolder(list: List<NasEntry>) = list.filterTo(HashSet()) { it.path.isDirectlyIn(folder) }
+        val (folders, files) = entries.partition { it.isFolder }
+        return inFolder(index.items) == files.toSet() && inFolder(index.folders) == folders.toSet()
     }
 
     internal suspend fun clear() {
@@ -103,10 +111,11 @@ class MediaIndexer(
         val shown = current.value
         // Alleen zonder volledige index tonen we tussenstanden; een eerdere halve blijft er zolang bij staan.
         val partials = if (shown == null || shown.partial) Partials(from.account, shown) else null
-        val earlier = shown?.takeIf { !full && !it.partial && !it.truncated && it.version == INDEX_VERSION }
+        // Een halve of verouderde index dient niet om mappen over te slaan.
+        val again = full || shown == null || shown.partial || shown.version != INDEX_VERSION
         try {
             val scanner = MediaScanner(from.list, clock = clock, parallel = parallel, focus = { focus })
-            val found = scanner.scan(from.account.roots, earlier) { progress, items, folders ->
+            val found = scanner.scan(from.account.roots, shown, again) { progress, items, folders ->
                 running.value = progress
                 if (isActive) partials?.offer(items, folders)
             }
@@ -117,16 +126,22 @@ class MediaIndexer(
             partials?.flush()
             failure.value = error.message
         } catch (error: IOException) {
+            partials?.flush()
             failure.value = NasException.Reason.OTHER.text
         } finally {
             running.value = null
         }
     }
 
-    /** Laat hooguit eens per seconde zien wat er al is, en bewaart dat als onvolledig. */
+    /**
+     * Laat tijdens de eerste scan zien wat er al is, als onvolledig. Hoe meer er is, hoe minder vaak, en
+     * bewaren op schijf gebeurt nog zeldzamer.
+     */
     private inner class Partials(private val account: NasAccount, private val earlier: MediaIndex?) {
         private var publishedAt = 0L
         private var publishedCount = 0
+        private var savedAt: Long? = null
+        private var unsaved: MediaIndex? = null
         private var items: List<NasEntry> = emptyList()
         private var folders: List<NasEntry> = emptyList()
 
@@ -134,11 +149,20 @@ class MediaIndexer(
             if (found.size + foundFolders.size == publishedCount) return
             items = found
             folders = foundFolders
-            if (publishedCount > 0 && clock() - publishedAt < PUBLISH_EVERY_MS) return
-            flush()
+            if (publishedCount > 0 && clock() - publishedAt < publishEvery(publishedCount)) return
+            publish()
+            if (savedAt?.let { clock() - it >= SAVE_EVERY_MS } != false) save()
         }
 
+        /** Bij een fout: alles wat er is tonen en bewaren. */
         fun flush() {
+            publish()
+            save()
+        }
+
+        private fun publishEvery(count: Int) = (PUBLISH_EVERY_MS * (1 + count / 10_000)).coerceAtMost(PUBLISH_SLOWEST_MS)
+
+        private fun publish() {
             val count = items.size + folders.size
             if (count == publishedCount) return
             publishedAt = clock()
@@ -152,6 +176,13 @@ class MediaIndexer(
                 version = INDEX_VERSION,
             )
             current.value = index
+            unsaved = index
+        }
+
+        private fun save() {
+            val index = unsaved ?: return
+            savedAt = clock()
+            unsaved = null
             // Niet kunnen bewaren mag de scan niet stoppen.
             runCatching { store.save(account, index) }
         }

@@ -14,9 +14,9 @@ import nl.nasi.app.R
 fun ColumnScope.WelcomeStep(model: WizardViewModel) {
     PushDown()
     Image(
-        painterResource(R.drawable.ic_launcher_foreground),
+        painterResource(R.drawable.ic_nasi),
         null,
-        Modifier.size(240.dp).align(Alignment.CenterHorizontally),
+        Modifier.size(128.dp).align(Alignment.CenterHorizontally),
     )
     StepTitle(
         "Welkom bij Nasi",

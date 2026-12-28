@@ -22,9 +22,10 @@ fun CastButton(tint: Color = Color.Unspecified) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (!state.available) return
     IconButton(onClick = { open = true }) {
+        // Op een kleurvlak blijft de opgegeven kleur; het pictogram zelf laat zien dat er verbinding is.
         val color = when {
-            state.connected -> MaterialTheme.colorScheme.primary
             tint != Color.Unspecified -> tint
+            state.connected -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.onSurface
         }
         val icon = if (state.connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast

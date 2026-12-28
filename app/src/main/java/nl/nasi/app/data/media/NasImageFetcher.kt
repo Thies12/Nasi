@@ -9,83 +9,154 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.key.Keyer
 import coil3.request.Options
+import coil3.size.Size
+import coil3.size.pxOrElse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import nl.nasi.app.data.nas.NasClient
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasException
-import okio.buffer
+import okio.Buffer
+import okio.FileSystem
+import java.io.File
 
-/** Verandert het bestand, de persoon of de NAS, dan verandert de sleutel. */
-private fun cacheKey(client: NasClient?, entry: NasEntry): String = with(entry) {
-    "${client?.account?.host}|${client?.account?.user}|${path.toUriString()}|$modified|$size"
+private const val MAX_LOADS = 3
+private const val LOCKS = 32
+
+private fun loggedIn(client: NasClient?): NasClient =
+    client ?: throw NasException(NasException.Reason.OTHER, "Je bent niet ingelogd.")
+
+private fun noPicture(): Nothing = throw NasException(NasException.Reason.OTHER, "Geen afbeelding.")
+
+private fun wantsLarge(size: Size): Boolean =
+    size == Size.ORIGINAL || needsLarge(size.width.pxOrElse { 0 }, size.height.pxOrElse { 0 })
+
+/** Een paar bestanden tegelijk, en hetzelfde bestand nooit twee keer tegelijk. */
+internal class LoadGate {
+    private val gate = Semaphore(MAX_LOADS)
+    private val locks = Array(LOCKS) { Mutex() }
+
+    suspend fun <T> loading(key: String, cached: () -> T?, load: suspend () -> T): T =
+        cached() ?: locks[Math.floorMod(key.hashCode(), locks.size)].withLock {
+            cached() ?: gate.withPermit { load() }
+        }
+}
+
+private fun DiskCache.result(key: String, from: DataSource): FetchResult? {
+    val snapshot = openSnapshot(key) ?: return null
+    val source = ImageSource(snapshot.data, fileSystem, key, snapshot)
+    return SourceFetchResult(source, mimeType = null, dataSource = from)
+}
+
+/** Schrijft met [write] onder [key]; doet niets als de cache dat nu niet kan. */
+private fun DiskCache.put(key: String, write: (okio.BufferedSink) -> Unit) {
+    val editor = openEditor(key) ?: return
+    var finished = false
+    try {
+        fileSystem.write(editor.data) { write(this) }
+        editor.commit()
+        finished = true
+    } finally {
+        if (!finished) editor.abort()
+    }
 }
 
 class NasImageKeyer(private val client: () -> NasClient?) : Keyer<NasEntry> {
-    override fun key(data: NasEntry, options: Options): String = cacheKey(client(), data)
+    override fun key(data: NasEntry, options: Options): String = cacheKey(client()?.account?.user, data)
 }
 
-/** Haalt foto's en miniaturen van de NAS en bewaart ze in de schijfcache van Coil. */
-class NasImageFetcher(
+/** De maat hoort bij de sleutel, anders krijgt een groot vlak de kleine uit het geheugen. */
+class ThumbKeyer(private val client: () -> NasClient?) : Keyer<Thumb> {
+    override fun key(data: Thumb, options: Options): String =
+        cacheKey(client()?.account?.user, data.entry) + "|" + if (wantsLarge(options.size)) "groot" else "klein"
+}
+
+/** Haalt een foto in zijn geheel van de NAS, voor groot in beeld, en bewaart hem in de cache van Coil. */
+class NasImageFetcher private constructor(
     private val entry: NasEntry,
     private val client: () -> NasClient?,
-    private val diskCache: DiskCache,
-    private val gate: Semaphore,
-    private val locks: Array<Mutex>,
+    private val originals: DiskCache,
+    private val gate: LoadGate,
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
-        val nas = client() ?: throw NasException(NasException.Reason.OTHER, "Je bent niet ingelogd.")
-        val key = cacheKey(nas, entry)
-        // Twee plekken op het scherm kunnen hetzelfde plaatje vragen: één haalt, de ander wacht.
-        cached(key, DataSource.DISK) ?: locks[Math.floorMod(key.hashCode(), locks.size)].withLock {
-            cached(key, DataSource.DISK) ?: gate.withPermit {
-                ensureActive()
-                download(nas, key)
-                cached(key, DataSource.NETWORK) ?: throw NasException(NasException.Reason.OTHER, "Geen afbeelding.")
+        val nas = loggedIn(client())
+        val key = cacheKey(nas.account.user, entry)
+        gate.loading(key, { originals.result(key, DataSource.DISK) }) {
+            ensureActive()
+            originals.put(key) { sink ->
+                nas.download(entry.path, sink.outputStream(), isCancelled = { !isActive })
             }
+            originals.result(key, DataSource.NETWORK) ?: noPicture()
         }
     }
 
-    private fun cached(key: String, from: DataSource): FetchResult? {
-        val snapshot = diskCache.openSnapshot(key) ?: return null
-        val source = ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot)
-        return SourceFetchResult(source, mimeType = null, dataSource = from)
-    }
-
-    private suspend fun download(nas: NasClient, key: String) = withContext(Dispatchers.IO) {
-        // null: de cache kan dit nu niet schrijven.
-        val editor = diskCache.openEditor(key) ?: return@withContext
-        var finished = false
-        try {
-            diskCache.fileSystem.sink(editor.data).buffer().use { sink ->
-                writeArtwork(nas, entry, sink.outputStream()) { !isActive }
-            }
-            editor.commit()
-            finished = true
-        } finally {
-            if (!finished) editor.abort()
-        }
-    }
-
-    class Factory(private val client: () -> NasClient?) : Fetcher.Factory<NasEntry> {
-        private val gate = Semaphore(MAX_LOADS)
-        private val locks = Array(LOCKS) { Mutex() }
-
+    internal class Factory(private val client: () -> NasClient?, private val gate: LoadGate) : Fetcher.Factory<NasEntry> {
         override fun create(data: NasEntry, options: Options, imageLoader: ImageLoader): Fetcher? {
-            val diskCache = imageLoader.diskCache ?: return null
-            return NasImageFetcher(data, client, diskCache, gate, locks)
+            val originals = imageLoader.diskCache ?: return null
+            return NasImageFetcher(data, client, originals, gate)
+        }
+    }
+}
+
+/**
+ * Een miniatuur uit de eigen cache, of na een keer lezen gemaakt. Is er zeker geen plaatje, dan komt daar een
+ * merkteken voor, zodat het bestand niet nog eens gelezen wordt.
+ */
+class ThumbFetcher private constructor(
+    private val entry: NasEntry,
+    private val large: Boolean,
+    private val client: () -> NasClient?,
+    private val thumbs: DiskCache,
+    private val originals: DiskCache?,
+    private val temp: File,
+    private val gate: LoadGate,
+) : Fetcher {
+
+    override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
+        val nas = loggedIn(client())
+        val base = cacheKey(nas.account.user, entry)
+        val none = "$base|geen"
+        fun stored(): FetchResult? {
+            thumbs.openSnapshot(none)?.use { noPicture() }
+            return thumbs.result("$base|${if (large) LARGE_THUMB else SMALL_THUMB}", DataSource.DISK)
+        }
+        gate.loading(base, ::stored) {
+            ensureActive()
+            val made = originals?.openSnapshot(base).use { original ->
+                makeThumbs(nas, entry, large || isCover(entry), original?.data?.toFile(), temp) { !isActive }
+            }
+            if (made == null) {
+                // Zonder datum en grootte zou het merkteken ook voor een latere versie gelden.
+                if (entry.modified != 0L || entry.size != 0L) thumbs.put(none) { it.writeByte(0) }
+                noPicture()
+            }
+            thumbs.put("$base|$SMALL_THUMB") { it.write(made.small) }
+            made.large?.let { bytes -> thumbs.put("$base|$LARGE_THUMB") { it.write(bytes) } }
+            fetched(if (large) made.large!! else made.small)
         }
     }
 
-    private companion object {
-        const val MAX_LOADS = 3
-        const val LOCKS = 32
+    /** Uit het geheugen, zodat het ook lukt als de cache niet te schrijven is. */
+    private fun fetched(bytes: ByteArray): FetchResult = SourceFetchResult(
+        ImageSource(Buffer().write(bytes), FileSystem.SYSTEM),
+        mimeType = null,
+        dataSource = DataSource.NETWORK,
+    )
+
+    internal class Factory(
+        private val client: () -> NasClient?,
+        private val thumbs: () -> DiskCache,
+        private val temp: File,
+        private val gate: LoadGate,
+    ) : Fetcher.Factory<Thumb> {
+        override fun create(data: Thumb, options: Options, imageLoader: ImageLoader): Fetcher =
+            ThumbFetcher(data.entry, wantsLarge(options.size), client, thumbs(), imageLoader.diskCache, temp, gate)
     }
 }

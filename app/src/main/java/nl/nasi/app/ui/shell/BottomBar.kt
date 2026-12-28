@@ -1,46 +1,151 @@
 package nl.nasi.app.ui.shell
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.lerp
+import nl.nasi.app.ui.theme.lineColor
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import nl.nasi.app.ui.common.motionAllowed
+import nl.nasi.app.ui.home.HomeKind
+import nl.nasi.app.ui.theme.Retro
+import nl.nasi.app.ui.theme.Tint
 
-/** De tabbladen onderaan op een telefoon. [route] is waar de tab begint. */
-enum class Tab(val label: String, val icon: ImageVector, val route: String) {
-    START("Start", Icons.Rounded.Home, Routes.START),
-    SEARCH("Zoeken", Icons.Rounded.Search, Routes.SEARCH_ALL),
-    LIBRARY("Bibliotheek", Icons.Rounded.CollectionsBookmark, Routes.LIBRARY),
-    FOLDERS("Mappen", Icons.Rounded.Folder, Routes.FOLDERS),
+/** De drie grote knoppen onderaan. [route] is waar de tab begint. */
+enum class Tab(val kind: HomeKind, val icon: ImageVector, val tint: Tint) {
+    MUSIC(HomeKind.MUSIC, Icons.Rounded.MusicNote, Tint(Retro.Fuchsia, Retro.Cream, Retro.Mustard, Retro.Ink)),
+    FILM(HomeKind.FILM, Icons.Rounded.Movie, Tint(Retro.Orange, Retro.Ink, Retro.Petrol, Retro.Cream)),
+    FILES(HomeKind.FILES, Icons.Rounded.Folder, Tint(Retro.Petrol, Retro.Cream, Retro.Orange, Retro.Ink));
+
+    val route: String get() = Routes.home(kind)
+}
+
+/** Bij welk tabblad een scherm hoort; null als het bij alle drie kan horen. */
+fun tabOf(route: String?): Tab? = when (route) {
+    Tab.MUSIC.route, Routes.MUSIC, Routes.ARTIST, Routes.ALBUM -> Tab.MUSIC
+    Tab.FILM.route, Routes.VIDEOS, Routes.SERIES -> Tab.FILM
+    Tab.FILES.route, Routes.PHOTOS, Routes.FOLDERS -> Tab.FILES
+    else -> null
+}
+
+private val SHAPE = RoundedCornerShape(18.dp)
+private val SIDE = 6.dp
+private val EDGE = 4.dp
+
+@Composable
+fun BottomBar(current: Tab, paint: BarPaint, onSelect: (Tab) -> Unit) {
+    val amount = paint.amount
+    val background = lerp(MaterialTheme.colorScheme.background, paint.tint.base, amount)
+    Column(Modifier.fillMaxWidth().background(background)) {
+        // Alleen de ongekleurde balk heeft een dunne streep.
+        val line = lineColor()
+        HorizontalDivider(thickness = 1.dp, color = line.copy(alpha = line.alpha * (1f - amount)))
+        Row(
+            Modifier
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .then(pill(current, paint))
+                .padding(vertical = EDGE),
+        ) {
+            Tab.entries.forEach { tab -> TabButton(tab, tab == current, paint, Modifier.weight(1f)) { onSelect(tab) } }
+        }
+    }
+}
+
+/** Eén vlak achter het gekozen tabblad, dat bij wisselen meeschuift. */
+@Composable
+private fun pill(current: Tab, paint: BarPaint): Modifier {
+    val motion = motionAllowed()
+    val place = animateFloatAsState(
+        current.ordinal.toFloat(),
+        if (motion) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) else snap(),
+        label = "plek",
+    )
+    val own by animateColorAsState(current.tint.base, if (motion) spring() else snap(), label = "vlak")
+    val color = lerp(own, paint.tint.second, paint.amount)
+    return Modifier.drawBehind {
+        val wide = size.width / Tab.entries.size
+        val side = SIDE.toPx()
+        val from = if (layoutDirection == LayoutDirection.Rtl) Tab.entries.size - 1 - place.value else place.value
+        drawRoundRect(
+            color,
+            Offset(from * wide + side, EDGE.toPx()),
+            Size(wide - side * 2, size.height - EDGE.toPx() * 2),
+            CornerRadius(18.dp.toPx()),
+        )
+    }
 }
 
 @Composable
-fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
+private fun TabButton(tab: Tab, selected: Boolean, paint: BarPaint, modifier: Modifier, onClick: () -> Unit) {
+    val onPill = lerp(tab.tint.on, paint.tint.onSecond, paint.amount)
+    val plain = lerp(MaterialTheme.colorScheme.onSurface, paint.tint.on, paint.amount)
+    val chosen by animateFloatAsState(
+        if (selected) 1f else 0f,
+        if (motionAllowed()) spring(stiffness = Spring.StiffnessMediumLow) else snap(),
+        label = "tabblad",
+    )
+    val color = lerp(plain, onPill, chosen.coerceIn(0f, 1f))
     val scale = LocalDensity.current.fontScale
-    val size = (12f * minOf(scale, 1.15f) / scale).sp
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Tab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = tab == current,
-                onClick = { onSelect(tab) },
-                icon = { Icon(tab.icon, null) },
-                // Vier namen naast elkaar: bij heel grote letters niet verder mee, anders valt "Bibliotheek" weg.
-                label = { Text(tab.label, maxLines = 1, softWrap = false, fontSize = size) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-        }
+    val size = (13f * minOf(scale, 1.15f) / scale).sp
+    Column(
+        modifier
+            .padding(horizontal = SIDE)
+            .clip(SHAPE)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(tab.icon, null, Modifier.size(26.dp), tint = color)
+        Text(
+            tab.kind.label,
+            color = color,
+            fontSize = size,
+            lineHeight = size * 1.3f,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

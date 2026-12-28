@@ -24,4 +24,4 @@ private val CHIPS = listOf(
 )
 
 @Composable
-fun MusicScreen(initial: Int = 0) = BrowsePage("Muziek", CHIPS, initial)
+fun MusicScreen(initial: Int = 0) = BrowsePage("Muziek", CHIPS, initial, back = true)

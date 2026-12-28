@@ -1,29 +1,45 @@
 package nl.nasi.app.ui.cast
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import nl.nasi.app.cast.CastState
 import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.theme.Retro
 
-/** Kies een tv, of bedien wat er speelt. */
+/** Vel van onderen: kies een tv, of bedien wat er speelt. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastDialog(onDismiss: () -> Unit) {
     val cast = LocalContainer.current.cast
@@ -34,40 +50,61 @@ fun CastDialog(onDismiss: () -> Unit) {
             onDispose { cast.scan(false) }
         }
     }
-    AlertDialog(
+    val tint = castTint(state)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (state.connected) "Speelt op ${state.deviceName}" else "Afspelen op tv") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (state.connected) {
-                    CastControls(state)
-                } else {
-                    Targets()
-                }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = if (state.connected) tint.base else MaterialTheme.colorScheme.background,
+        contentColor = if (state.connected) tint.on else MaterialTheme.colorScheme.onBackground,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                if (state.connected) "Speelt op ${state.deviceName}" else "Afspelen op tv",
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            if (state.connected) {
+                CastControls(state, tint)
+                OutlinedButton(
+                    onClick = {
+                        cast.disconnect()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = tint.on),
+                ) { Text("Stoppen met casten") }
+            } else {
+                Targets(state)
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Sluiten") } },
-        dismissButton = if (!state.connected) null else ({
-            TextButton(onClick = {
-                cast.disconnect()
-                onDismiss()
-            }) { Text("Stoppen met casten") }
-        }),
-    )
+        }
+    }
 }
 
+/** Een grote gekleurde rij per tv. */
 @Composable
-private fun Targets() {
+private fun Targets(state: CastState) {
     val cast = LocalContainer.current.cast
-    val state by cast.state.collectAsStateWithLifecycle()
     state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    state.targets.forEach { target ->
-        ListItem(
-            headlineContent = { Text(target.name) },
-            leadingContent = { Icon(Icons.Rounded.Tv, null) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable { cast.connect(target.id) },
-        )
+    state.targets.forEachIndexed { index, target ->
+        val tint = Retro.tints[index % Retro.tints.size]
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(tint.base)
+                .border(1.dp, Retro.Ink.copy(alpha = 0.4f), shape)
+                .clickable(onClickLabel = "Verbinden") { cast.connect(target.id) }
+                .heightIn(min = 72.dp)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = tint.on)
+            Text(target.name, Modifier.padding(start = 16.dp), color = tint.on, style = MaterialTheme.typography.titleLarge)
+        }
     }
     if (state.targets.isEmpty()) {
         Text("Zoeken naar apparaten… Zet de tv aan; telefoon en Chromecast moeten op dezelfde wifi zitten.")

@@ -38,6 +38,8 @@ class FileKindAndSortingTest {
         assertTrue(HiddenFiles.isHidden("a", 0x2))
         assertTrue(HiddenFiles.isHidden("a", 0x4))
         assertFalse(HiddenFiles.isHidden("Schelpen #1.jpg", 0x20))
+        assertTrue(HiddenFiles.isHidden("Picasa.ini", 0x20))
+        assertFalse(HiddenFiles.isHidden("instellingen.ini", 0x20))
     }
 
     @Test fun collisionNames() {

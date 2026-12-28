@@ -17,13 +17,17 @@ import java.security.MessageDigest
 class OpenFile(private val context: Context, private val client: () -> NasClient?) {
     private val root get() = File(context.cacheDir, "open")
 
-    suspend fun fetch(entry: NasEntry, onProgress: (Long) -> Unit = {}): Uri = withContext(Dispatchers.IO) {
+    /** Zet het bestand in de cache (als het er nog niet staat) en geeft de plek op dit apparaat. */
+    suspend fun file(entry: NasEntry, onProgress: (Long) -> Unit = {}): File = withContext(Dispatchers.IO) {
         val target = File(folderFor(entry), entry.name)
         if (!target.isFile || target.length() != entry.size) {
             download(entry, target, onProgress) { !isActive }
         }
-        FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+        target
     }
+
+    suspend fun fetch(entry: NasEntry, onProgress: (Long) -> Unit = {}): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file(entry, onProgress))
 
     /** Intent om met startActivity te openen; vang ActivityNotFoundException af. */
     fun viewIntent(uri: Uri, entry: NasEntry): Intent = Intent(Intent.ACTION_VIEW)

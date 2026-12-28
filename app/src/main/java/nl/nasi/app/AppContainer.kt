@@ -30,10 +30,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.nasi.app.data.index.IndexStore
 import nl.nasi.app.data.media.NasDataSourceFactory
-import nl.nasi.app.data.media.createNasImageLoader
+import nl.nasi.app.data.media.NasImages
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasClient
 import nl.nasi.app.data.nas.NasException
+import nl.nasi.app.data.nas.isReadOnly
+import nl.nasi.app.data.backup.BackupManager
 import nl.nasi.app.data.settings.AccountStore
 import nl.nasi.app.data.settings.ProgressStore
 import nl.nasi.app.data.settings.UiPrefs
@@ -43,7 +45,6 @@ import nl.nasi.app.data.transfer.TransferManager
 import nl.nasi.app.data.transfer.TransferState
 import nl.nasi.app.data.update.UpdateManager
 import nl.nasi.app.playback.MusicController
-import nl.nasi.app.ui.start.StartStabilizer
 
 private const val PUBLISH_EVERY_MS = 2_000L
 
@@ -64,15 +65,18 @@ class AppContainer(context: Context) {
 
     /** null als niemand ingelogd is. */
     @Volatile
-    var client: NasClient? = currentAccount.value?.let { NasClient(it) }
+    var client: NasClient? = currentAccount.value?.let { NasClient(it, it.isReadOnly()) }
         private set
 
     val transferManager = TransferManager(app) { client }
     val openFile = OpenFile(app) { client }
-    val imageLoader: ImageLoader = createNasImageLoader(app) { client }
+    val images = NasImages(app) { client }
+    val imageLoader: ImageLoader get() = images.loader
     val dataSourceFactory = NasDataSourceFactory { client }
     val mediaIndex = MediaIndexer(scope, indexStore) { client?.let { ScanSource(it.account, it::list) } }
-    val startRows = StartStabilizer()
+
+    /** De schakelaar bovenaan: uit is je eigen map, aan de gezamenlijke. */
+    val showShared = MutableStateFlow(false)
 
     /** Waar als er een video speelt; dan wordt er op de achtergrond niets gelezen. */
     @Volatile
@@ -109,11 +113,16 @@ class AppContainer(context: Context) {
 
     val updates = UpdateManager(app, scope, BuildConfig.UPDATE_API, BuildConfig.VERSION_NAME)
 
+    /** De fotoback-up van de telefoon naar de eigen map. */
+    val backup = BackupManager(app, scope, account, { client }) { mediaIndex.refresh() }
+
     init {
+        backup.start()
         mediaIndex.load(currentAccount.value)
         transferManager.resume()
         refreshIndexAfterUploads()
         keepTagsUpToDate()
+        scope.launch(Dispatchers.IO) { images.removeLeftovers() }
     }
 
     /** Nieuwe nummers aanmelden, en af en toe kijken of er nu wel gelezen mag worden. */
@@ -137,7 +146,7 @@ class AppContainer(context: Context) {
         }
     }
 
-    /** Nieuwe bestanden moeten ook op Start en in de overzichten komen. */
+    /** Nieuwe bestanden moeten ook op de hoofdschermen en in de overzichten komen. */
     private fun refreshIndexAfterUploads() {
         scope.launch {
             transferManager.transfers
@@ -157,7 +166,7 @@ class AppContainer(context: Context) {
      * Hetzelfde account op een nieuw adres of wachtwoord behoudt alles; een ander account wist eerst.
      */
     suspend fun signIn(account: NasAccount) {
-        val candidate = NasClient(account)
+        val candidate = NasClient(account, account.isReadOnly())
         try {
             withContext(Dispatchers.IO) { verify(candidate) }
         } catch (error: Throwable) {
@@ -173,6 +182,7 @@ class AppContainer(context: Context) {
             old?.close()
         }
         currentAccount.value = account
+        backup.start()
         mediaIndex.refresh()
     }
 
@@ -195,9 +205,11 @@ class AppContainer(context: Context) {
             music.stop()
         }
         transferManager.cancelAll()
+        backup.stop()
         mediaIndex.clear()
         tags.clear()
         uiPrefs.clearSearches()
+        showShared.value = false
         val old = client
         client = null
         currentAccount.value = null
@@ -217,14 +229,7 @@ class AppContainer(context: Context) {
     }
 
     private fun clearCache() {
-        imageLoader.memoryCache?.clear()
-        imageLoader.diskCache?.let { cache ->
-            cache.clear()
-            // Na een harde stop kunnen er miniaturen zijn die niet meer in de administratie staan.
-            cache.directory.toFile().listFiles()
-                ?.filterNot { it.name.startsWith("journal") }
-                ?.forEach { it.delete() }
-        }
+        images.clear()
         openFile.clear()
     }
 }

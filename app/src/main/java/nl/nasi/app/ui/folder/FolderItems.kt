@@ -1,5 +1,10 @@
 package nl.nasi.app.ui.folder
 
+import androidx.compose.ui.unit.Dp
+import nl.nasi.app.ui.common.isWide
+import androidx.compose.foundation.layout.BoxWithConstraints
+import nl.nasi.app.ui.home.EmptyFolder
+import nl.nasi.app.ui.theme.tintFor
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -52,8 +57,15 @@ private fun NasEntry.summary(): String = if (isFolder) "Map" else "${formatSize(
 
 @Composable
 fun FolderGrid(entries: List<NasEntry>, selected: Set<NasPath>, events: EntryEvents) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Grid(if (isWide(maxWidth, maxHeight)) 180.dp else 150.dp, entries, selected, events)
+    }
+}
+
+@Composable
+private fun Grid(tile: Dp, entries: List<NasEntry>, selected: Set<NasPath>, events: EntryEvents) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(150.dp),
+        columns = GridCells.Adaptive(tile),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -67,10 +79,17 @@ fun FolderGrid(entries: List<NasEntry>, selected: Set<NasPath>, events: EntryEve
                 onLongClick = { events.onLongClick(entry) },
                 isSelected = entry.path in selected,
                 subtitle = entry.summary(),
+                picture = { GridPicture(entry, it) },
             ) {
                 if (entry.kind == FileKind.VIDEO) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Icon(Icons.Rounded.PlayCircle, null, Modifier.size(44.dp), tint = Color.White.copy(alpha = 0.9f))
+                        // Donker rondje erachter: ook op een licht vlak zonder plaatje goed te zien.
+                        Icon(
+                            Icons.Rounded.PlayCircle,
+                            null,
+                            Modifier.size(44.dp).drawBehind { drawCircle(Color.Black.copy(alpha = 0.55f), 18.dp.toPx()) },
+                            tint = Color.White,
+                        )
                     }
                 }
                 if (!entry.isFolder && selected.isEmpty()) {
@@ -89,6 +108,12 @@ fun FolderGrid(entries: List<NasEntry>, selected: Set<NasPath>, events: EntryEve
             }
         }
     }
+}
+
+/** Een map is een gekleurde map, een bestand houdt zijn voorbeeld. */
+@Composable
+private fun GridPicture(entry: NasEntry, modifier: Modifier) {
+    if (entry.isFolder) EmptyFolder(tintFor(entry.path), modifier.padding(2.dp)) else Thumbnail(entry, modifier)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

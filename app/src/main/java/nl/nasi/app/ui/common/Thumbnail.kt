@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import nl.nasi.app.data.media.Thumb
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 
@@ -31,7 +32,7 @@ val FileKind.icon: ImageVector
         FileKind.OTHER -> Icons.AutoMirrored.Rounded.InsertDriveFile
     }
 
-/** Plaatje van een bestand, met een pictogram zolang (of als) er niets is. */
+/** Verkleind plaatje van een bestand, met een pictogram zolang (of als) er niets is. */
 @Composable
 fun Thumbnail(entry: NasEntry, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
@@ -43,7 +44,7 @@ fun Thumbnail(entry: NasEntry, modifier: Modifier = Modifier, contentScale: Cont
             tint = if (folder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (entry.kind.isMedia) {
-            AsyncImage(entry, contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
+            AsyncImage(Thumb(entry), contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
         }
     }
 }

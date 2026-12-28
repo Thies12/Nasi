@@ -7,7 +7,11 @@ te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
 
 - Zoeken in alles (of in één map): titels, artiesten, albums, series, mappen en documenten, ook met een
   tikfout of zonder accenten.
-- Telefoon: onderaan Start, Zoeken, Bibliotheek en Mappen. Tablet: een vast paneel links met de mappenboom.
+- Onderaan Muziek, Film en Bestanden, met een schakelaar tussen je eigen map en de gezamenlijke. Tablet: een
+  vast paneel links met de mappenboom.
+- Muziek en film ook als bak met cd's of videobanden, om doorheen te vegen. Een letterknop springt of zoekt.
+- Een cd-speler die meekleurt met het album, en documenten lezen in de app zelf.
+- Afspelen op een tv met Chromecast (nog niet op een echte Chromecast getest).
 - Muziek op artiest, album en nummer; video's als films, series (per seizoen, met volgende aflevering) en
   eigen video's; foto's als tijdlijn of per map. Lange lijsten hebben kopjes en een schuifbalk met letter of
   maand.
@@ -16,7 +20,12 @@ te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
 - Foto's bekijken en inzoomen, video's verder kijken waar je was, muziek die doorspeelt met het scherm uit.
 - Andere bestanden openen in een andere app.
 - Uploaden (ook veel tegelijk), nieuwe map maken en downloaden naar Downloads/Nasi.
-- De app kan niets verwijderen of hernoemen en overschrijft nooit een bestaand bestand.
+- Fotoback-up van de telefoon naar je eigen map: staat uit tot je hem aanzet, een keer per avond en alleen via
+  wifi. Heb je een foto van de telefoon gewist, dan vraagt de app of hij op de NAS mag blijven. Pas na jouw keuze
+  gaat hij naar een prullenbak op de NAS, en na 30 dagen wordt hij daar gewist.
+- Verder kan de app niets verwijderen of hernoemen. Een bestaand bestand wordt nooit overschreven.
+- Geen maximum aan het aantal bestanden. De lijst en kleine miniaturen blijven op het apparaat bewaard; de
+  originelen op de NAS veranderen niet.
 
 ## Installeren
 
