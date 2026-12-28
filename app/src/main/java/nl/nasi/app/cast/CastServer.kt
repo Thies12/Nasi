@@ -28,8 +28,11 @@ private const val TOKEN_BYTES = 24
 class CastServer(
     private val address: InetAddress,
     private val prefixLength: Int,
+    /** Alleen dit apparaat (een Nasi TV) mag iets ophalen; null is het hele subnet. */
+    private val only: InetAddress? = null,
+    port: Int = 0,
 ) : Closeable {
-    private val socket = ServerSocket(0, MAX_CONNECTIONS, address)
+    private val socket = ServerSocket(port, MAX_CONNECTIONS, address)
     private val items = ConcurrentHashMap<String, CastContent>()
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val random = SecureRandom()
@@ -64,7 +67,8 @@ class CastServer(
             } catch (_: IOException) {
                 continue
             }
-            if (!inSubnet(client.inetAddress, address, prefixLength)) {
+            val from = client.inetAddress
+            if (!inSubnet(from, address, prefixLength) || (only != null && from != only)) {
                 runCatching { client.close() }
                 continue
             }

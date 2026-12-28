@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import nl.nasi.app.R
+import nl.nasi.app.data.library.TrackTags
 import nl.nasi.app.data.library.trackOf
 import nl.nasi.app.data.media.NasMediaDataSource
 import nl.nasi.app.data.nas.NasClient
@@ -34,6 +35,9 @@ class CastItems(
     private val app: Context,
     private val client: NasClient,
     private val server: CastServer,
+    /** Nasi TV tekent zelf het doosje: dan de kale hoes, en wat al bekend is hoeft niet gelezen. */
+    private val rawCovers: Boolean = false,
+    private val known: (NasEntry) -> TrackTags? = { null },
 ) {
 
     fun video(path: NasPath, mimeType: String): MediaItem = item(
@@ -46,7 +50,11 @@ class CastItems(
     fun songs(entries: List<NasEntry>, start: Int): List<MediaItem> {
         val deadline = System.currentTimeMillis() + TAG_BUDGET_MS
         val tags = HashMap<Int, Tags>()
+        entries.forEachIndexed { index, entry ->
+            known(entry)?.let { tags[index] = Tags(it.title, it.artist ?: it.albumArtist, it.album) }
+        }
         for (index in entries.indices.sortedBy { kotlin.math.abs(it - start) }) {
+            if (index in tags) continue
             if (System.currentTimeMillis() > deadline) break
             tags[index] = readTags(entries[index].path)
         }
@@ -61,10 +69,14 @@ class CastItems(
             mimeType,
             tags.title ?: entry.name.substringBeforeLast('.'),
             tags.artist,
-            server.add(BytesContent("image/jpeg") { art(entry) }).toUri(),
+            server.add(cover(entry)).toUri(),
             album,
         )
     }
+
+    private fun cover(entry: NasEntry): CastContent =
+        if (rawCovers) FreshContent("image/jpeg") { checkNotNull(withRetriever(entry.path) { it.embeddedPicture }) }
+        else BytesContent("image/jpeg") { art(entry) }
 
     fun photo(entry: NasEntry): MediaItem {
         val url = server.add(BytesContent("image/jpeg") { photoBytes(entry) })

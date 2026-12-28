@@ -33,6 +33,11 @@ class NasContent(
     }
 }
 
+/** Wordt bij elke vraag opnieuw gemaakt en niet bewaard; mislukt het, dan krijgt de tv "niet gevonden". */
+class FreshContent(override val mimeType: String, private val produce: () -> ByteArray) : CastContent {
+    override fun open(): CastReader = BytesContent(mimeType, produce).open()
+}
+
 /** Iets kleins (een verkleinde foto of hoes), pas gemaakt als de tv erom vraagt. */
 class BytesContent(override val mimeType: String, produce: () -> ByteArray) : CastContent {
     private val bytes by lazy(produce)

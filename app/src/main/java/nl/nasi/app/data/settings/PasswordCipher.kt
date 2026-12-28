@@ -10,7 +10,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Versleutelt het wachtwoord met een AES-GCM-sleutel die de Android Keystore niet verlaat. */
-internal class PasswordCipher {
+internal class PasswordCipher(private val alias: String = "nasi_account") {
     private val keyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
     fun encrypt(text: String): String {
@@ -29,11 +29,11 @@ internal class PasswordCipher {
         return String(cipher.doFinal(bytes, IV_LENGTH, bytes.size - IV_LENGTH), Charsets.UTF_8)
     }
 
-    private fun existingKey(): SecretKey? = keyStore.getKey(ALIAS, null) as? SecretKey
+    private fun existingKey(): SecretKey? = keyStore.getKey(alias, null) as? SecretKey
 
     private fun createKey(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
-        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
@@ -44,7 +44,6 @@ internal class PasswordCipher {
 
     private companion object {
         const val PROVIDER = "AndroidKeyStore"
-        const val ALIAS = "nasi_account"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_LENGTH = 12
         const val TAG_BITS = 128

@@ -26,13 +26,16 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 3
-        versionName = findProperty("nasi.versionName") as String? ?: "1.2.0"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 4
+        versionName = findProperty("nasi.versionName") as String? ?: "1.3.0"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
         // Chromecast staat aan; met -Pnasi.cast=false bouw je zonder.
         buildConfigField("boolean", "READ_ONLY", "false")
         buildConfigField("String", "WRITABLE_TEST_NAS", "\"\"")
         buildConfigField("boolean", "CAST", (findProperty("nasi.cast") != "false").toString())
+        // Alleen testversies vullen deze twee (zie debug); in de uitgave altijd leeg.
+        buildConfigField("String", "TV_TEST", "\"\"")
+        buildConfigField("String", "TV_SERVE", "\"\"")
     }
 
     signingConfigs {
@@ -57,6 +60,9 @@ android {
             val testApi = findProperty("nasi.updateApi") as String? ?: UPDATE_API
             buildConfigField("String", "UPDATE_API", "\"$testApi\"")
             buildConfigField("boolean", "CAST", (findProperty("nasi.cast") != "false").toString())
+            // Proeven tussen emulator en een tv die niet op hetzelfde netwerk zit (host:poort).
+            buildConfigField("String", "TV_TEST", "\"${findProperty("nasi.tvTest") ?: ""}\"")
+            buildConfigField("String", "TV_SERVE", "\"${findProperty("nasi.tvServe") ?: ""}\"")
         }
         release {
             isMinifyEnabled = true
@@ -109,6 +115,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":link"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)

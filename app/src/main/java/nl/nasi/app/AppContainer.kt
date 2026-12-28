@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.delay
 import nl.nasi.app.cast.CastManager
+import nl.nasi.app.cast.TvPairings
 import android.content.Context
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +60,8 @@ class AppContainer(context: Context) {
     val progressStore = ProgressStore(app)
     val uiPrefs = UiPrefs(app)
     val music = MusicController(app)
-    val cast = CastManager(app, { client }, music, progressStore)
+    val tvPairings = TvPairings(app)
+    val cast: CastManager = CastManager(app, { client }, music, progressStore, tvPairings) { tags.tags.value }
     private val indexStore = IndexStore(app.filesDir)
 
     private val currentAccount = MutableStateFlow(accountStore.load())

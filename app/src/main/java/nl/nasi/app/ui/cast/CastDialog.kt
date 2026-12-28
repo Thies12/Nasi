@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.cast
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,10 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import nl.nasi.app.R
 import nl.nasi.app.cast.CastState
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.theme.Retro
@@ -53,7 +56,10 @@ fun CastDialog(onDismiss: () -> Unit) {
     }
     val tint = castTint(state)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            cast.cancelPairing()
+            onDismiss()
+        },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = if (state.connected) tint.base else MaterialTheme.colorScheme.background,
         contentColor = if (state.connected) tint.on else MaterialTheme.colorScheme.onBackground,
@@ -78,7 +84,8 @@ fun CastDialog(onDismiss: () -> Unit) {
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = tint.on),
                 ) { Text("Stoppen met casten") }
             } else {
-                Targets(state)
+                val pairing = state.pairing
+                if (pairing != null) PairingPanel(pairing) else Targets(state)
             }
         }
     }
@@ -88,6 +95,7 @@ private fun heading(state: CastState): String = when {
     state.connected && state.kind == null -> "Verbonden met ${state.deviceName}"
     state.connected -> "Speelt op ${state.deviceName}"
     state.connecting != null -> "Verbinden met ${state.connecting}…"
+    state.pairing != null -> "Koppelen met Nasi op ${state.pairing.name}"
     else -> "Afspelen op tv"
 }
 
@@ -113,12 +121,14 @@ private fun Targets(state: CastState) {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = tint.on)
+            // Een tv met Nasi TV herken je aan de N.
+            if (target.nasi) Image(painterResource(R.drawable.ic_nasi), null, Modifier.size(32.dp))
+            else Icon(Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = tint.on)
             Text(target.name, Modifier.padding(start = 16.dp), color = tint.on, style = MaterialTheme.typography.titleLarge)
         }
     }
     if (state.targets.isEmpty() && !busy) {
-        Text("Zoeken naar apparaten… Zet de tv aan; telefoon en Chromecast moeten op dezelfde wifi zitten.")
+        Text("Zoeken naar apparaten… Zet de tv aan; telefoon en tv moeten op dezelfde wifi zitten.")
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }

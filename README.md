@@ -11,7 +11,8 @@ te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
   vast paneel links met de mappenboom.
 - Muziek en film ook als bak met cd's of videobanden, om doorheen te vegen. Een letterknop springt of zoekt.
 - Een cd-speler die meekleurt met het album, en documenten lezen in de app zelf.
-- Afspelen op een tv met Chromecast (nog niet op een echte Chromecast getest).
+- Afspelen op een tv met Chromecast (door de eigenaar op een echte Chromecast geprobeerd), of nog mooier met
+  de app Nasi TV op de tv zelf (zie hieronder).
 - Muziek op artiest, album en nummer; video's als films, series (per seizoen, met volgende aflevering) en
   eigen video's; foto's als tijdlijn of per map. Lange lijsten hebben kopjes en een schuifbalk met letter of
   maand.
@@ -26,6 +27,27 @@ te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
 - Verder kan de app niets verwijderen of hernoemen. Een bestaand bestand wordt nooit overschreven.
 - Geen maximum aan het aantal bestanden. De lijst en kleine miniaturen blijven op het apparaat bewaard; de
   originelen op de NAS veranderen niet.
+
+## Nasi TV
+
+Een kleine app voor een Android TV of Chromecast met Google TV. De telefoon vindt de tv zelf en toont hem in
+de keuzelijst als "Nasi op <naam>": muziek met een draaiende cd, video en foto's schermvullend. Een tv zonder
+Nasi TV werkt gewoon met casten zoals altijd.
+
+Installeren met adb (zet eerst op de tv de ontwikkelaarsopties en foutopsporing via het netwerk aan):
+
+    adb connect <tv-adres>
+    adb -s <tv-adres> install -r Nasi-TV-x.y.z.apk
+    adb -s <tv-adres> shell appops set nl.nasi.tv SYSTEM_ALERT_WINDOW allow
+
+Met die laatste regel mag Nasi TV zichzelf openen als je op de telefoon iets start. Open de app daarna één
+keer op de tv; na een herstart staat hij vanzelf weer klaar.
+
+Koppelen (eenmalig): zet telefoon en tv op dezelfde wifi, kies de tv in de keuzelijst en typ de zes cijfers
+die op de tv verschijnen. Daarna is de verbinding versleuteld en alleen voor gekoppelde telefoons. Vergeten
+kan in Instellingen op de telefoon. Koppel thuis, op een netwerk dat je vertrouwt.
+
+Zelf bouwen: `./gradlew :tv:assembleRelease`.
 
 ## Installeren
 

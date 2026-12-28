@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -120,6 +121,7 @@ private fun Group(content: @Composable () -> Unit) {
 
 @Composable
 private fun AboutRows() {
+    PairedTvRow()
     SignOutRow()
     Row(Icons.Rounded.Info, "Versie", BuildConfig.VERSION_NAME)
 }
@@ -226,6 +228,20 @@ private fun UpdateRows() {
         leadingContent = { Icon(Icons.Rounded.Update, null) },
         trailingContent = { Switch(checked = automatic, onCheckedChange = null) },
         modifier = Modifier.toggleable(automatic, role = Role.Switch, onValueChange = updates::setAutomatic),
+    )
+}
+
+/** Alleen als er een Nasi TV gekoppeld is. */
+@Composable
+private fun PairedTvRow() {
+    val container = LocalContainer.current
+    val count by container.tvPairings.count.collectAsStateWithLifecycle()
+    if (count == 0) return
+    Row(
+        Icons.Rounded.Tv,
+        "Gekoppelde tv's vergeten",
+        "$count gekoppeld; daarna is de code op de tv weer nodig",
+        onClick = container.cast::forgetPairedTvs,
     )
 }
 

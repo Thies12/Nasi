@@ -3,6 +3,15 @@ package nl.nasi.app.cast
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 
+/** [ready]: de tv toont een code en het invoerveld mag. */
+data class PairingState(
+    val id: String,
+    val name: String,
+    val ready: Boolean = false,
+    val busy: Boolean = true,
+    val error: String? = null,
+)
+
 data class CastState(
     /** Zonder Google Play-services is er geen castknop. */
     val available: Boolean = false,
@@ -19,6 +28,8 @@ data class CastState(
     val message: String? = null,
     /** Naam van de tv zolang de verbinding nog gemaakt wordt. */
     val connecting: String? = null,
+    /** Bezig met koppelen aan een Nasi TV. */
+    val pairing: PairingState? = null,
 ) {
     val connected: Boolean get() = deviceName != null
     val current: NasEntry? get() = queue.getOrNull(index)
