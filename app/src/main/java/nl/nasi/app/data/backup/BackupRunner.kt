@@ -29,6 +29,8 @@ internal class BackupRunner(
         store: BackupStore,
         onProgress: (BackupProgress) -> Unit,
         isStopped: () -> Boolean,
+        /** Hoeveel bestanden er nieuw verstuurd zijn. */
+        onUploaded: (Int) -> Unit,
     ): RunResult {
         if (!store.data.value.settings.enabled || client.account.isReadOnly()) return RunResult.DONE
         val access = galleryAccess(context)
@@ -46,6 +48,7 @@ internal class BackupRunner(
         )
         store.replaceAll(plan.updated)
         val uploads = upload(client, store, plan.new, onProgress, isStopped)
+        onUploaded(uploads.uploaded)
         ask(store, plan.gone)
         if (uploads.uploaded > 0) notifications.done(uploads.uploaded)
         return finish(store, uploads)

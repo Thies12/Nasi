@@ -20,9 +20,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasClient
 import nl.nasi.app.data.nas.NasPath
+import nl.nasi.app.data.nas.isReadOnly
 import java.io.File
 
 private const val STOP_TIMEOUT_MS = 10_000L
+private const val WATCH_TIMEOUT_MS = 5_000L
+
+/** Het bericht na een handmatige ronde; [uploaded] is het aantal nieuw verstuurde bestanden. */
+fun manualNotice(settings: BackupSettings, uploaded: Int): String = settings.lastError ?: when {
+    settings.albums.isNullOrEmpty() -> "Er is nog geen album gekozen. Kies er hieronder een."
+    uploaded == 0 -> "Alles stond al op de NAS."
+    uploaded == 1 -> "1 foto bewaard op de NAS."
+    else -> "$uploaded foto's bewaard op de NAS."
+}
 
 /** De fotoback-up zoals de rest van de app hem gebruikt. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,6 +60,11 @@ class BackupManager(
 
     private val currentProgress = MutableStateFlow<BackupProgress?>(null)
     val progress: StateFlow<BackupProgress?> = currentProgress.asStateFlow()
+
+    /** Hoe het met "Nu back-uppen" staat. */
+    val manual: StateFlow<ManualBackup> = scheduler.manual()
+        .flowOn(Dispatchers.IO)
+        .stateIn(scope, SharingStarted.WhileSubscribed(WATCH_TIMEOUT_MS), ManualBackup.IDLE)
 
     private val working = MutableStateFlow(false)
     /** Waar zolang er verplaatst of teruggezet wordt. */
@@ -106,8 +121,9 @@ class BackupManager(
     fun setAlbums(albums: List<BackupAlbum>) = change { store -> store.settings { it.copy(albums = albums) } }
 
     fun backupNow() {
-        if (!onWifi(context)) message.value = "De back-up begint zodra er wifi is."
-        scheduler.now()
+        val wifi = onWifi(context)
+        if (!wifi) message.value = "De back-up begint zodra er wifi is."
+        scope.launch(Dispatchers.IO) { scheduler.now(wifi) }
     }
 
     fun noticeShown() {
@@ -120,16 +136,20 @@ class BackupManager(
         isStopped: () -> Boolean,
         onProgress: (BackupProgress) -> Unit,
     ): RunResult = running.withLock {
-        val nas = client() ?: return RunResult.DONE
+        val nas = client() ?: run {
+            if (!nightly) message.value = "Niet ingelogd, dus er is niets bewaard."
+            return RunResult.DONE
+        }
         val store = storeFor(nas.account)
         if (!store.data.value.settings.enabled) return RunResult.DONE
         val before = store.data.value.records.size
+        var uploaded = 0
         try {
             val report = { now: BackupProgress ->
                 currentProgress.value = now
                 onProgress(now)
             }
-            val result = runner.run(nas, store, report, isStopped)
+            val result = runner.run(nas, store, report, isStopped) { uploaded = it }
             // Alleen 's avonds, en alleen wat al 30 dagen in de prullenbak zit.
             if (nightly && result == RunResult.DONE && onWifi(context)) trash.cleanUp(nas, store)
             result
@@ -139,7 +159,15 @@ class BackupManager(
         } finally {
             currentProgress.value = null
             if (store.data.value.records.size != before) changed()
+            if (!nightly) tell(nas, store, uploaded)
         }
+    }
+
+    /** Zegt na "Nu back-uppen" wat het opleverde. */
+    private fun tell(nas: NasClient, store: BackupStore, uploaded: Int) {
+        val settings = store.data.value.settings
+        // Op slot doet de runner niets; dan valt er niets te melden.
+        if (settings.enabled && !nas.account.isReadOnly()) message.value = manualNotice(settings, uploaded)
     }
 
     internal fun planNext() {

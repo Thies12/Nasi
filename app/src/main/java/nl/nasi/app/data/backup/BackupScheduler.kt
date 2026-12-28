@@ -8,8 +8,11 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.concurrent.TimeUnit
@@ -28,6 +31,21 @@ fun nextRun(now: Long, hour: Int, minute: Int): Long {
     return next.timeInMillis
 }
 
+/** Waar een handmatige back-up op dit moment op wacht. */
+enum class ManualBackup { IDLE, STARTING, SEARCHING, WAITING_WIFI, RETRY }
+
+/** Vertaalt de stand van het werk; [state] is null als er geen werk is. */
+fun manualState(state: WorkInfo.State?, attempts: Int, onWifi: Boolean): ManualBackup = when (state) {
+    WorkInfo.State.RUNNING -> ManualBackup.SEARCHING
+    WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> when {
+        !onWifi -> ManualBackup.WAITING_WIFI
+        state == WorkInfo.State.BLOCKED -> ManualBackup.IDLE
+        attempts > 0 -> ManualBackup.RETRY
+        else -> ManualBackup.STARTING
+    }
+    else -> ManualBackup.IDLE
+}
+
 /** Plant de back-up: elke avond één keer, of nu meteen; altijd alleen over wifi. */
 internal class BackupScheduler(private val context: Context) {
     private val work get() = WorkManager.getInstance(context)
@@ -43,12 +61,23 @@ internal class BackupScheduler(private val context: Context) {
         work.enqueueUniqueWork(NIGHTLY, policy, request)
     }
 
-    fun now() {
-        val request = OneTimeWorkRequestBuilder<BackupWorker>()
-            .setConstraints(constraints(sparingBattery = false))
+    /**
+     * Is er al wifi ([onWifi]), dan zonder netwerkvoorwaarde: de runner kijkt zelf. Een lopende ronde blijft;
+     * een poging die wacht begint opnieuw. Blokkeert.
+     */
+    fun now(onWifi: Boolean) {
+        val builder = OneTimeWorkRequestBuilder<BackupWorker>()
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
-            .build()
-        work.enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
+        if (!onWifi) builder.setConstraints(constraints(sparingBattery = false))
+        val running = work.getWorkInfosForUniqueWork(NOW).get().any { it.state == WorkInfo.State.RUNNING }
+        val policy = if (running) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
+        work.enqueueUniqueWork(NOW, policy, builder.build())
+    }
+
+    /** Hoe het met de ronde van [now] staat. */
+    fun manual(): Flow<ManualBackup> = work.getWorkInfosForUniqueWorkFlow(NOW).map { infos ->
+        val info = infos.firstOrNull { !it.state.isFinished }
+        manualState(info?.state, info?.runAttemptCount ?: 0, onWifi(context))
     }
 
     fun cancel() {
@@ -60,6 +89,8 @@ internal class BackupScheduler(private val context: Context) {
         val wifi = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            // Met Tailscale aan loopt wifi via een VPN; de Builder eist standaard "geen VPN".
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         return Constraints.Builder()
             .setRequiredNetworkRequest(wifi, NetworkType.UNMETERED)

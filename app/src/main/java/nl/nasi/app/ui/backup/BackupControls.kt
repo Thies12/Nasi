@@ -32,8 +32,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import nl.nasi.app.data.backup.BackupProgress
 import nl.nasi.app.data.backup.BackupSettings
 import nl.nasi.app.data.backup.GalleryAccess
+import nl.nasi.app.data.backup.ManualBackup
 import nl.nasi.app.data.backup.backupPermissions
 import nl.nasi.app.data.backup.galleryAccess
 import nl.nasi.app.ui.common.LocalContainer
@@ -132,14 +135,31 @@ internal fun TimeRow(settings: BackupSettings, locked: Boolean) {
     )
 }
 
+/** Wat er op de knop staat en of hij in te drukken is. */
+internal data class NowLabel(val text: String, val enabled: Boolean)
+
+internal fun nowLabel(on: Boolean, locked: Boolean, progress: BackupProgress?, manual: ManualBackup): NowLabel = when {
+    !on || locked -> NowLabel("Nu back-uppen", false)
+    progress != null -> NowLabel("Bezig: ${progress.done + 1} van ${progress.total}", false)
+    else -> when (manual) {
+        ManualBackup.SEARCHING -> NowLabel("Foto's zoeken…", false)
+        ManualBackup.STARTING -> NowLabel("Starten…", true)
+        ManualBackup.WAITING_WIFI -> NowLabel("Wacht op wifi", true)
+        ManualBackup.RETRY -> NowLabel("Opnieuw proberen", true)
+        ManualBackup.IDLE -> NowLabel("Nu back-uppen", true)
+    }
+}
+
 @Composable
-internal fun NowButton(enabled: Boolean) {
+internal fun NowButton(on: Boolean, locked: Boolean, progress: BackupProgress?) {
     val backup = LocalContainer.current.backup
+    val manual by backup.manual.collectAsStateWithLifecycle()
+    val label = nowLabel(on, locked, progress, manual)
     Button(
         onClick = backup::backupNow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 56.dp),
-        enabled = enabled,
-    ) { Text("Nu back-uppen", style = MaterialTheme.typography.titleLarge) }
+        enabled = label.enabled,
+    ) { Text(label.text, style = MaterialTheme.typography.titleLarge) }
 }
 
 /** Batterijbesparing kan de avondronde uitstellen. */

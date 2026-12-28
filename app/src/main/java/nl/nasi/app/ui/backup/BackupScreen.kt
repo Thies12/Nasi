@@ -71,7 +71,7 @@ fun BackupScreen() {
         }
     }
     val time: LazyListScope.() -> Unit = { item { TimeRow(data.settings, locked) } }
-    val now: LazyListScope.() -> Unit = { item { NowButton(data.settings.enabled && !locked && progress == null) } }
+    val now: LazyListScope.() -> Unit = { item { NowButton(data.settings.enabled, locked, progress) } }
     val battery: LazyListScope.() -> Unit = { item { BatteryRow() } }
     val trash: LazyListScope.() -> Unit = {
         item {
@@ -112,8 +112,9 @@ internal fun BackupNotice(snackbar: SnackbarHostState) {
     val notice by backup.notice.collectAsStateWithLifecycle()
     LaunchedEffect(notice) {
         notice?.let {
-            backup.noticeShown()
+            // Eerst tonen: noticeShown() verandert de sleutel en zou de snackbar meteen afbreken.
             snackbar.showSnackbar(it)
+            backup.noticeShown()
         }
     }
 }
