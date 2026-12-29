@@ -26,9 +26,8 @@ fun PhotoFolderScreen(folder: NasPath) {
     val container = LocalContainer.current
     val library by container.library.collectAsStateWithLifecycle()
     val account by container.account.collectAsStateWithLifecycle()
-    val personal = folder.share == account?.personalShare
     val sections = computed("photo-folder-${folder.toUriString()}", library) {
-        val photos = galleryTimeline(library.catalog, folder.share, personal)
+        val photos = galleryTimeline(library.catalog, folder.share)
         photoSections(photos.filter { it.entry.path.parent == folder }, Origin.PHOTO_FOLDER)
     }
     Column(Modifier.fillMaxSize()) {

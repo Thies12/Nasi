@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import nl.nasi.app.ui.theme.Retro
+import nl.nasi.app.ui.theme.SongDivider
 import nl.nasi.app.ui.theme.Tint
 
 /** De kleur van het nummerpaneel: dieper dan de speler, of lichter als er donkere tekst op staat. */
@@ -55,6 +56,7 @@ fun QueueList(source: PlayerSource, tint: Tint, modifier: Modifier = Modifier) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
             itemsIndexed(source.queue) { index, entry ->
+                if (index > 0) SongDivider(tint.on, start = 74.dp, end = 18.dp)
                 QueueRow(entry, isCurrent = index == source.index, tint) { source.playAt(index) }
             }
         }

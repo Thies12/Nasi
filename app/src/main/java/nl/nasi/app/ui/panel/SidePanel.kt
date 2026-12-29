@@ -60,6 +60,7 @@ import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.displayName
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.shell.Routes
+import nl.nasi.app.ui.shell.rootFor
 
 private const val FAINT = 0.1f
 
@@ -74,7 +75,9 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? =
     val state by tree.state.collectAsStateWithLifecycle()
     val transfers by container.transferManager.transfers.collectAsStateWithLifecycle(emptyList())
     val active = transfers.count { it.state == TransferState.WAITING || it.state == TransferState.RUNNING }
-    val roots = account?.roots.orEmpty()
+    val shared by container.showShared.collectAsStateWithLifecycle()
+    // Alleen de gekozen share; staat de geopende map in de andere, dan die erbij.
+    val roots = account?.let { own -> own.roots.filter { it == own.rootFor(shared) || it.share == folder?.share } }.orEmpty()
     LaunchedEffect(folder) { if (folder != null) tree.reveal(folder) }
     val rows = computed("tree-panel", roots, state) { treeRows(roots, state) }.orEmpty()
 

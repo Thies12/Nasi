@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.nasi.app.ui.common.motionAllowed
 
-/** Een helft van de ovale schakelaar. */
+/** Een vak van de ovale schakelaar. */
 class SwitchHalf(val label: String, val icon: ImageVector)
 
 /** Ovaal met twee helften en een kleurvlak dat naar de gekozen kant schuift. */
@@ -49,22 +49,29 @@ fun OvalSwitch(
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    OvalSwitch(listOf(left, right), if (rightSelected) 1 else 0, { onChange(it == 1) }, modifier)
+}
+
+/** Hetzelfde met zoveel vakken als er [options] zijn. */
+@Composable
+fun OvalSwitch(options: List<SwitchHalf>, selected: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier.height(52.dp).clip(CircleShape).border(thinBorder(), CircleShape),
     ) {
-        val half = maxWidth / 2
+        val part = maxWidth / options.size
         val offset by animateDpAsState(
-            if (rightSelected) half else 0.dp,
+            part * selected,
             if (motionAllowed()) spring(dampingRatio = 0.75f, stiffness = 500f) else snap(),
             label = "schakelaar",
         )
         Box(
-            Modifier.offset(x = offset).width(half).fillMaxHeight().padding(4.dp).clip(CircleShape)
+            Modifier.offset(x = offset).width(part).fillMaxHeight().padding(4.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary),
         )
         Row(Modifier.fillMaxSize()) {
-            Half(left, !rightSelected, Modifier.weight(1f)) { onChange(false) }
-            Half(right, rightSelected, Modifier.weight(1f)) { onChange(true) }
+            options.forEachIndexed { index, option ->
+                Half(option, index == selected, Modifier.weight(1f)) { onChange(index) }
+            }
         }
     }
 }
@@ -75,7 +82,7 @@ private fun Half(half: SwitchHalf, selected: Boolean, modifier: Modifier, onClic
     val scale = LocalDensity.current.fontScale
     val size = (10f * minOf(scale, 1.15f) / scale).sp
     Column(
-        modifier.fillMaxHeight().selectable(selected, role = Role.Tab, onClick = onClick),
+        modifier.fillMaxHeight().selectable(selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

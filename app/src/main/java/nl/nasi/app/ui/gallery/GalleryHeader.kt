@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import nl.nasi.app.ui.backup.BackupReviewCard
@@ -23,10 +23,19 @@ import nl.nasi.app.ui.shell.OvalSwitch
 import nl.nasi.app.ui.shell.Routes
 import nl.nasi.app.ui.shell.SwitchHalf
 
-/** Titel, de keuze tussen tijdlijn en albums, de weg naar de fotoback-up en wat daar te bekijken is. */
+/** De weergaven van Foto's. */
+internal enum class GalleryView { TIMELINE, ALBUMS, VIDEOS }
+
+private val OPTIONS = listOf(
+    SwitchHalf("Tijdlijn", Icons.Rounded.CalendarMonth),
+    SwitchHalf("Albums", Icons.Rounded.PhotoAlbum),
+    SwitchHalf("Video's", Icons.Rounded.Movie),
+)
+
+/** Titel, de keuze van de weergave, de weg naar de fotoback-up en wat daar te bekijken is. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GalleryHeader(personal: Boolean, albums: Boolean, onAlbums: (Boolean) -> Unit) {
+internal fun GalleryHeader(personal: Boolean, view: GalleryView, onView: (GalleryView) -> Unit) {
     val actions = LocalActions.current
     Column {
         HomeHeader(HomeKind.PHOTOS, pills = false)
@@ -36,13 +45,7 @@ internal fun GalleryHeader(personal: Boolean, albums: Boolean, onAlbums: (Boolea
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OvalSwitch(
-                SwitchHalf("Tijdlijn", Icons.Rounded.CalendarMonth),
-                SwitchHalf("Albums", Icons.Rounded.PhotoAlbum),
-                rightSelected = albums,
-                onChange = onAlbums,
-                modifier = Modifier.width(180.dp),
-            )
+            OvalSwitch(OPTIONS, view.ordinal, { onView(GalleryView.entries[it]) }, Modifier.width(240.dp))
             Pill("Fotoback-up") { actions.openPage(Routes.BACKUP) }
         }
         if (personal) BackupReviewCard()

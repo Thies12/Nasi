@@ -28,8 +28,11 @@ interface AppActions {
     fun openPage(route: String)
     /** Naar een van de tabbladen onderaan. */
     fun openTab(kind: HomeKind)
-    /** Zegt dat [folder] en alles eronder films of thuisvideo's zijn, of met null weer automatisch; met ongedaan maken. */
-    fun chooseKind(folder: NasPath, kind: VideoKind?)
+    /**
+     * Zegt dat [paths] (mappen met alles eronder, of losse bestanden) films of eigen video's zijn, of met null
+     * weer automatisch; met ongedaan maken.
+     */
+    fun chooseKind(paths: List<NasPath>, kind: VideoKind?)
     fun download(entries: List<NasEntry>)
     fun playMusic(songs: List<NasEntry>, start: Int = 0, shuffle: Boolean = false)
     fun showTransfers()

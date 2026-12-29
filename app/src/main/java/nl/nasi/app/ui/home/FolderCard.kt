@@ -32,16 +32,13 @@ import nl.nasi.app.ui.theme.tintFor
 fun FolderCard(
     item: FolderItem,
     modifier: Modifier = Modifier,
-    longClickLabel: String = "Als lijst",
-    /** Null opent bij lang indrukken de gewone maplijst. */
-    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val tint = tintFor(item.path)
     val touches = remember { MutableInteractionSource() }
     val lift = pressLift(touches, "map openen")
     val label = countLabel(item)
-    BoxWithConstraints(modifier.aspectRatio(1f).cardClick(item, touches, longClickLabel, onLongClick, onClick)) {
+    BoxWithConstraints(modifier.aspectRatio(1f).cardClick(item, touches, onClick)) {
         val width = maxWidth
         Back(tint, Modifier.matchParentSize())
         FolderPictures(item.preview, width, tint, lift)

@@ -65,6 +65,7 @@ import nl.nasi.app.ui.common.formatTime
 import nl.nasi.app.ui.rack.NameCard
 import nl.nasi.app.ui.rack.albumTitle
 import nl.nasi.app.ui.rack.artistOf
+import nl.nasi.app.ui.theme.SongDivider
 import nl.nasi.app.ui.theme.Tint
 
 /** Groter lettertype of een laag scherm: dan schuift de kop mee met de lijst, zodat niets klemt. */
@@ -215,6 +216,7 @@ private fun Songs(
         if (header != null) item(key = "kop") { header() }
         itemsIndexed(tracks, key = { _, track -> track.entry.path.toUriString() }) { index, track ->
             val other = track.artist?.takeIf { normalize(it) != main }
+            if (index > 0) SongDivider(tint.on, start = 52.dp)
             SongLine(track, track.number ?: (index + 1), other, track.entry.path == playing, tint) { play(index, false) }
         }
     }

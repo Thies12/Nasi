@@ -65,16 +65,22 @@ class ShellActions(
 
     override fun openTab(kind: HomeKind) = selectTab(kind)
 
-    override fun chooseKind(folder: NasPath, kind: VideoKind?) {
-        val previous = container.kinds.choose(folder, kind)
-        val name = folder.displayName(container.account.value)
+    override fun chooseKind(paths: List<NasPath>, kind: VideoKind?) {
+        val previous = paths.map { it to container.kinds.choose(it, kind) }
+        val one = paths.size == 1
+        val name = paths.joinToString(" en ") { described(it) }
         val text = when (kind) {
-            VideoKind.HOME -> "$name staat nu bij Thuisvideo's"
-            VideoKind.FILM -> "$name staat nu bij Films en series"
-            null -> "$name wordt weer automatisch ingedeeld"
+            VideoKind.HOME -> "$name ${if (one) "staat" else "staan"} nu bij Foto's"
+            VideoKind.FILM -> "$name ${if (one) "staat" else "staan"} nu bij Film"
+            null -> "$name ${if (one) "wordt" else "worden"} weer automatisch ingedeeld"
         }
-        notifyUndo(text) { container.kinds.choose(folder, previous) }
+        notifyUndo(text) { previous.forEach { (path, before) -> container.kinds.choose(path, before) } }
     }
+
+    /** Bij een los bestand de naam, anders "Map Naam". */
+    private fun described(path: NasPath): String =
+        if (!path.isRoot && FileKind.fromName(path.name) == FileKind.VIDEO) path.name.substringBeforeLast('.')
+        else "Map ${path.displayName(container.account.value)}"
 
     override fun showTransfers() = navigate(Routes.TRANSFERS)
 

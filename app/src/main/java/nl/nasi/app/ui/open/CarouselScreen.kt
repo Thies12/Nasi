@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import nl.nasi.app.data.library.isFilmFolder
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
@@ -69,10 +70,10 @@ private const val LONG_FOLDER = 12
 
 /** Een geopende map: een cd is een lijst met nummers; anders vegen door de bestanden met een grote knop eronder. */
 @Composable
-fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null, home: Boolean = false) {
+fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
     val tint = tintFor(folder)
     val actions = LocalActions.current
-    val contents = folderContents(folder, kind, home)
+    val contents = folderContents(folder, kind)
     val arc = rememberPlayArc()
     BarIcons(tint.on)
     Box(Modifier.fillMaxSize().background(tint.base)) {
@@ -82,7 +83,8 @@ fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null, home
             OpenTopBar(if (album) "" else contents.title, tint.on, actions::back) {
                 // Een speaker alleen waar muziek staat.
                 CastButton(tint = tint.on, speakers = contents.files.orEmpty().any { it.kind == FileKind.AUDIO })
-                if (kind == HomeKind.FILM && !folder.isRoot) KindMenuButton(folder, tint.on)
+                // Niet voor een filmmap: dat zou alle films in een keer verplaatsen.
+                if (kind == HomeKind.FILM && !folder.isRoot && !isFilmFolder(folder.name)) KindMenuButton(folder, tint.on)
                 IconButton(onClick = { actions.openPage(Routes.folder(folder)) }) {
                     Icon(Icons.AutoMirrored.Rounded.List, "Als lijst", tint = tint.on)
                 }

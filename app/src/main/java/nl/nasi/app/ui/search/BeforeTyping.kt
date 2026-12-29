@@ -31,6 +31,7 @@ import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.shell.Routes
+import nl.nasi.app.ui.shell.rootFor
 import nl.nasi.app.ui.theme.Retro
 import nl.nasi.app.ui.theme.Tint
 
@@ -43,15 +44,14 @@ fun BeforeTyping(onSearch: (String) -> Unit) {
     val actions = LocalActions.current
     val recent by container.uiPrefs.recentSearches.collectAsStateWithLifecycle()
     val account by container.account.collectAsStateWithLifecycle()
+    val shared by container.showShared.collectAsStateWithLifecycle()
     fun page(label: String, tint: Int, route: String) = Tile(label, Retro.tints[tint]) { actions.openPage(route) }
     val tiles = listOfNotNull(
-        page("Films", 0, Routes.videos(0)),
-        page("Series", 6, Routes.videos(1)),
+        Tile("Films en series", Retro.tints[0]) { actions.openTab(HomeKind.FILM) },
         page("Artiesten", 2, Routes.music(0)),
         page("Albums", 3, Routes.music(1)),
         Tile("Foto's per jaar", Retro.tints[4]) { actions.openTab(HomeKind.PHOTOS) },
-        account?.let { Tile("Mijn map", Retro.tints[5]) { actions.openFolder(it.personalRoot) } },
-        account?.sharedRoot?.let { Tile("Gezamenlijk", Retro.tints[7]) { actions.openFolder(it) } },
+        account?.rootFor(shared)?.let { Tile("Mappen", Retro.tints[5]) { actions.openFolder(it) } },
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= 600.dp) 4 else 2

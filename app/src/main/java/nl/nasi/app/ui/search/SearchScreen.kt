@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,27 +48,32 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import nl.nasi.app.data.library.ResultType
 import nl.nasi.app.data.library.SearchDoc
+import nl.nasi.app.data.library.SearchIndex
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.browse.Chips
 import nl.nasi.app.ui.browse.ItemRow
 import nl.nasi.app.ui.browse.ListLayout
 import nl.nasi.app.ui.browse.Section
 import nl.nasi.app.ui.browse.SectionedList
+import nl.nasi.app.ui.browse.SongLineAbove
 import nl.nasi.app.ui.browse.follow
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.common.displayName
+import nl.nasi.app.ui.shell.HomeTopBar
 import nl.nasi.app.ui.shell.Routes
+import nl.nasi.app.ui.shell.rootFor
+import nl.nasi.app.ui.shell.shareFor
 
 private enum class Filter(val label: String, val types: Set<ResultType>) {
     ALL("Alles", ResultType.entries.toSet()),
-    VIDEOS("Video's", setOf(ResultType.SERIES, ResultType.VIDEO, ResultType.HOME_VIDEO)),
     MUSIC("Muziek", setOf(ResultType.ARTIST, ResultType.ALBUM, ResultType.SONG)),
-    PHOTOS("Foto's", setOf(ResultType.PHOTO)),
+    FILM("Film", setOf(ResultType.SERIES, ResultType.VIDEO)),
+    PHOTOS("Foto's", setOf(ResultType.PHOTO, ResultType.HOME_VIDEO)),
+    FILES("Bestanden", setOf(ResultType.DOCUMENT)),
     FOLDERS("Mappen", setOf(ResultType.FOLDER)),
-    DOCUMENTS("Documenten", setOf(ResultType.DOCUMENT)),
 }
 
 private val GROUPS = mapOf(
@@ -76,16 +82,16 @@ private val GROUPS = mapOf(
     ResultType.SONG to "Nummers",
     ResultType.SERIES to "Series",
     ResultType.VIDEO to "Films en afleveringen",
-    ResultType.HOME_VIDEO to "Thuisvideo's",
+    ResultType.HOME_VIDEO to "Eigen video's",
     ResultType.PHOTO to "Foto's",
     ResultType.FOLDER to "Mappen",
-    ResultType.DOCUMENT to "Documenten",
+    ResultType.DOCUMENT to "Bestanden",
 )
 
 private const val PER_GROUP = 4
 private const val MAX_SHOWN = 500
 
-/** Zoeken in alles wat bekend is, of alleen in [within] en wat eronder zit. */
+/** Zoeken in de gekozen gedeelde map, of alleen in [within] en wat eronder zit. */
 @Composable
 fun SearchScreen(within: NasPath?) {
     val container = LocalContainer.current
@@ -95,17 +101,30 @@ fun SearchScreen(within: NasPath?) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var results by remember { mutableStateOf<Found?>(null) }
-    LaunchedEffect(query, filter, library, account) {
+    val shared by container.showShared.collectAsStateWithLifecycle()
+    val share = account?.shareFor(shared)
+    val other = account?.takeIf { it.sharedRoot != null }?.rootFor(!shared)
+    LaunchedEffect(query, filter, library, account, share) {
         delay(150)
         val chosen = Filter.entries[filter]
         // Zoeken, groeperen en de regels maken: allemaal buiten de main thread.
         results = withContext(Dispatchers.Default) {
-            val found = library.search.search(query, within).filter { it.type in chosen.types }
-            group(query, chosen, found, account)
+            fun hits(search: SearchIndex) = search.search(query, within).filter { it.type in chosen.types }
+            if (within != null || share == null) {
+                group(query, chosen, hits(library.search), account)
+            } else {
+                val elsewhere = other?.let { hits(library.forShare(it.share).search).size } ?: 0
+                group(query, chosen, hits(library.forShare(share).search), account, share, elsewhere)
+            }
         }
     }
     val title = if (within == null) "Zoeken" else "Zoeken in ${within.displayName(account)}"
-    Scaffold(topBar = { NasiTopBar(title, back = true, search = false) }) { padding ->
+    Scaffold(
+        topBar = {
+            // Overal zoeken gebeurt in één share: de schakelaar staat erbij.
+            if (within == null) HomeTopBar(back = true, search = false) else NasiTopBar(title, back = true, search = false)
+        },
+    ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             SearchField(query) { query = it }
             if (query.isBlank()) {
@@ -115,6 +134,13 @@ fun SearchScreen(within: NasPath?) {
             }
             Chips(Filter.entries.map { it.label }, filter) { filter = it }
             val found = results ?: return@Column
+            // Alleen een telling die bij deze zoekopdracht en share hoort.
+            if (within == null && found.elsewhere > 0 && found.query == query && found.share == share && other != null) {
+                TextButton(
+                    onClick = { container.showShared.value = !shared },
+                    modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+                ) { Text("Ook ${found.elsewhere} in ${other.displayName(account)}") }
+            }
             if (found.best == null) {
                 if (found.query == query) {
                     if (scanning != null) {
@@ -133,10 +159,24 @@ fun SearchScreen(within: NasPath?) {
 private class Group(val type: ResultType, val section: Section, val more: Boolean)
 
 /** Wat er op het scherm komt voor [query]; [best] is null als er niets is. */
-private class Found(val query: String, val best: UiItem?, val groups: List<Group>)
+private class Found(
+    val query: String,
+    val best: UiItem?,
+    val groups: List<Group>,
+    val share: String?,
+    /** Zoveel treffers staan er in de andere gedeelde map. */
+    val elsewhere: Int,
+)
 
-private fun group(query: String, chosen: Filter, found: List<SearchDoc>, account: NasAccount?): Found {
-    val best = found.firstOrNull() ?: return Found(query, null, emptyList())
+private fun group(
+    query: String,
+    chosen: Filter,
+    found: List<SearchDoc>,
+    account: NasAccount?,
+    share: String? = null,
+    elsewhere: Int = 0,
+): Found {
+    val best = found.firstOrNull() ?: return Found(query, null, emptyList(), share, elsewhere)
     // Het beste resultaat staat al bovenaan.
     val rest = found.drop(1).groupBy { it.type }
     val limit = if (chosen == Filter.ALL) PER_GROUP else MAX_SHOWN
@@ -145,7 +185,8 @@ private fun group(query: String, chosen: Filter, found: List<SearchDoc>, account
         val section = Section(GROUPS.getValue(type), group.take(limit).map { resultItem(it, account) })
         Group(type, section, chosen == Filter.ALL && group.size > PER_GROUP)
     }
-    return Found(query, resultItem(best, account).let { it.copy(key = "best:" + it.key) }, groups)
+    val top = resultItem(best, account).let { it.copy(key = "best:" + it.key) }
+    return Found(query, top, groups, share, elsewhere)
 }
 
 @Composable
@@ -198,6 +239,7 @@ private fun Results(found: Found, query: String, showAll: (ResultType) -> Unit) 
                 }
                 items(section.items.size, key = { section.items[it].key }) { index ->
                     val item = section.items[index]
+                    if (index > 0) SongLineAbove(item)
                     ItemRow(item) {
                         remember()
                         actions.follow(item.target)

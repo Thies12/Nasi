@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.data.update.Release
 import nl.nasi.app.data.update.UpdateState
+import nl.nasi.app.data.update.plainNotes
 import nl.nasi.app.ui.common.LocalContainer
 
 /** "Nieuwe versie klaar" met uitleg en voortgang. Toont niets als er niets is. */
@@ -66,7 +67,7 @@ private fun Banner(release: Release, message: String?, isError: Boolean = false,
             Text("Nieuwe versie klaar", style = MaterialTheme.typography.titleMedium)
             Text("Versie ${release.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (release.notes.isNotBlank()) {
-                Text(release.notes.trim(), Modifier.padding(top = 8.dp), maxLines = 6, overflow = TextOverflow.Ellipsis)
+                Text(plainNotes(release.notes), Modifier.padding(top = 8.dp), maxLines = 6, overflow = TextOverflow.Ellipsis)
             }
             if (message != null) {
                 val colors = MaterialTheme.colorScheme

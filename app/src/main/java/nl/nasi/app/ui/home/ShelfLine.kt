@@ -18,12 +18,12 @@ internal fun shelfColumns(width: Dp): Int = ((width - 16.dp) / (SMALLEST_CARD + 
 
 /** Eén regel planken naast elkaar; de kaarten worden zo breed dat de regel gevuld is. */
 @Composable
-internal fun ShelfLine(line: List<ShelfSlot>, shelves: List<FolderShelf>, kind: HomeKind, width: Dp, columns: Int) {
+internal fun ShelfLine(line: List<ShelfSlot>, shelves: List<FolderShelf>, width: Dp, columns: Int) {
     val first = shelves[line.first().index]
     if (line.size == 1 && first.items.size > columns) {
         // Deze plank schuift opzij; een stukje van de volgende kaart laat dat zien.
         val card = minOf((width - 16.dp - CARD_GAP * columns) / (columns + 0.3f), LARGEST_CARD)
-        ShelfSection(first, kind, Modifier.fillMaxWidth(), card, titleLines = 1)
+        ShelfSection(first, Modifier.fillMaxWidth(), card, titleLines = 1)
         return
     }
     val used = line.sumOf { it.span }
@@ -33,7 +33,7 @@ internal fun ShelfLine(line: List<ShelfSlot>, shelves: List<FolderShelf>, kind: 
     Row(Modifier.fillMaxWidth()) {
         line.forEach { slot ->
             val section = card * slot.span + CARD_GAP * (slot.span - 1) + SIDES
-            ShelfSection(shelves[slot.index], kind, Modifier.width(section), card, titleLines = 1)
+            ShelfSection(shelves[slot.index], Modifier.width(section), card, titleLines = 1)
         }
     }
 }

@@ -44,11 +44,6 @@ class UiPrefs(context: Context) {
         prefs.edit { putString("searches", list.joinToString("\n")) }
     }
 
-    /** Raster of lijst in de Bibliotheek. */
-    var libraryGrid: Boolean
-        get() = prefs.getBoolean("libraryGrid", false)
-        set(value) = prefs.edit { putBoolean("libraryGrid", value) }
-
     /** Muziekinfo uit de bestanden lezen als aanvulling op mappen en namen. */
     private val tags = MutableStateFlow(prefs.getBoolean("readTags", true))
     val readTags: StateFlow<Boolean> = tags.asStateFlow()

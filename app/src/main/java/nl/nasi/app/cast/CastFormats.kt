@@ -9,6 +9,7 @@ private val VIDEO = mapOf(
 /** Dit leest Nasi TV zelf ook; een gewone Chromecast niet. */
 private val NASI_TV = mapOf(
     "avi" to "video/x-msvideo", "3gp" to "video/3gpp", "ts" to "video/mp2t", "mpg" to "video/mpeg", "mpeg" to "video/mpeg",
+    "flv" to "video/x-flv", "mts" to "video/mp2t", "m2ts" to "video/mp2t",
 )
 private val AUDIO = mapOf(
     "mp3" to "audio/mpeg", "m4a" to "audio/mp4", "aac" to "audio/aac", "flac" to "audio/flac",

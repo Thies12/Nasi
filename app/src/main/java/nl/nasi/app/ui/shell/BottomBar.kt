@@ -69,9 +69,9 @@ enum class Tab(val kind: HomeKind, val icon: ImageVector, val tint: Tint) {
 /** Bij welk tabblad een scherm hoort; null als het bij elk tabblad kan horen. */
 fun tabOf(route: String?): Tab? = when (route) {
     Tab.MUSIC.route, Routes.MUSIC, Routes.ARTIST, Routes.ALBUM -> Tab.MUSIC
-    Tab.FILM.route, Routes.VIDEOS, Routes.SERIES -> Tab.FILM
+    Tab.FILM.route, Routes.SERIES -> Tab.FILM
     Tab.PHOTOS.route, Routes.PHOTO_FOLDER -> Tab.PHOTOS
-    Tab.FILES.route, Routes.FOLDERS -> Tab.FILES
+    Tab.FILES.route, Routes.FILE_GROUP -> Tab.FILES
     else -> null
 }
 
@@ -148,7 +148,7 @@ private fun TabButton(
         modifier
             .padding(horizontal = SIDE)
             .clip(SHAPE)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .selectable(selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

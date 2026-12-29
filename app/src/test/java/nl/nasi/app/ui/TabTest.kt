@@ -17,7 +17,7 @@ class TabTest {
     @Test fun everyScreenBelongsToItsTab() {
         Tab.entries.forEach { assertEquals(it, tabOf(it.route)) }
         assertEquals(Tab.PHOTOS, tabOf(Routes.PHOTO_FOLDER))
-        assertEquals(Tab.FILES, tabOf(Routes.FOLDERS))
+        assertEquals(Tab.FILES, tabOf(Routes.FILE_GROUP))
         assertNull(tabOf(Routes.BACKUP))
         assertNull(tabOf(null))
     }

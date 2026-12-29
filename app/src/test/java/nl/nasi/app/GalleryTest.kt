@@ -67,12 +67,13 @@ class GalleryTest {
         )
     }
 
-    @Test fun videosFromTheBackupStandAtTheirDateInThePersonalTimeline() {
+    @Test fun allOwnVideosStandAtTheirDateInTheTimelineOfTheirShare() {
         assertEquals(
             listOf(
                 "VID_20240401_120000.mp4",
                 "IMG_20240310_120000.jpg",
                 "VID_20240305_120000.mp4",
+                "VID_20240302_080000.mp4",
                 "IMG_20240301_080000.jpg",
                 "IMG_20240201_120000.jpg",
                 "front-deur.jpg",
@@ -80,21 +81,21 @@ class GalleryTest {
                 "AlbumArtSmall.jpg",
                 "Iets-poster.jpg",
             ),
-            names(galleryTimeline(catalog, "eigen", personal = true).map { it.entry }),
+            names(galleryTimeline(catalog, "eigen").map { it.entry }),
         )
         assertEquals(
-            listOf("IMG_20250101_090000.jpg"),
-            names(galleryTimeline(catalog, "samen", personal = false).map { it.entry }),
+            listOf("VID_20250102_090000.mp4", "IMG_20250101_090000.jpg"),
+            names(galleryTimeline(catalog, "samen").map { it.entry }),
         )
     }
 
     @Test fun theViewerHasThePhotosOfTheTimelineInTheSameOrder() {
-        val shown = photoSections(galleryTimeline(catalog, "eigen", true), Origin.PHOTOS_PERSONAL)
+        val shown = photoSections(galleryTimeline(catalog, "eigen"), Origin.PHOTOS_PERSONAL)
             .flatMap { section -> section.items.map { it.cover!! } }
         val opened = file("Vakantie/IMG_20240301_080000.jpg").path
         val viewer = viewerList(catalog, Origin.PHOTOS_PERSONAL, opened, "eigen", "samen")
         assertEquals(shown.filterNot { it.name.endsWith(".mp4") }, viewer)
-        // Twee video's staan ervoor in de tijdlijn; in het bladeren tellen die niet mee.
+        // Video's staan ertussen in de tijdlijn; in het bladeren tellen die niet mee.
         assertEquals(1, viewer.indexOfFirst { it.path == opened })
     }
 

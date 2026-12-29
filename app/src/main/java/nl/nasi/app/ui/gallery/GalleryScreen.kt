@@ -2,10 +2,13 @@ package nl.nasi.app.ui.gallery
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.data.library.galleryTimeline
+import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.ui.browse.ListLayout
 import nl.nasi.app.ui.browse.Section
 import nl.nasi.app.ui.browse.SectionedList
@@ -36,10 +40,10 @@ import nl.nasi.app.ui.update.UpdateBanner
 
 private val ALBUM_GRID = ListLayout(tile = 150.dp)
 
-/** Wat de twee weergaven laten zien; in één keer uitgerekend, buiten de main thread. */
-private class GalleryContent(val months: List<Section>, val albums: List<Section>)
+/** Wat de weergaven laten zien; in één keer uitgerekend, buiten de main thread. */
+private class GalleryContent(val months: List<Section>, val albums: List<Section>, val videos: List<Section>)
 
-/** Het tabblad Foto's: een tijdlijn of albums van jezelf of van samen. */
+/** Het tabblad Foto's: foto's en eigen video's als tijdlijn, albums of alleen video's, van jezelf of van samen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryScreen() {
@@ -54,14 +58,14 @@ fun GalleryScreen() {
     val personal = share == current.personalShare
     val content = computed("gallery-$share", library) {
         val origin = if (personal) Origin.PHOTOS_PERSONAL else Origin.PHOTOS_SHARED
-        val photos = galleryTimeline(library.catalog, share, personal)
-        GalleryContent(photoSections(photos, origin), albumSections(photos, current))
+        val photos = galleryTimeline(library.catalog, share)
+        val videos = photos.filter { it.entry.kind == FileKind.VIDEO }
+        GalleryContent(photoSections(photos, origin), albumSections(photos, current), photoSections(videos, origin))
     }
-    var albums by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableStateOf(GalleryView.TIMELINE) }
     // Elke weergave houdt zijn eigen plek.
-    val monthState = rememberLazyListState()
-    val albumState = rememberLazyListState()
-    val header: @Composable () -> Unit = { GalleryHeader(personal, albums) { albums = it } }
+    val states = GalleryView.entries.map { rememberLazyListState() }
+    val header: @Composable () -> Unit = { GalleryHeader(personal, view) { view = it } }
 
     Column(Modifier.fillMaxSize().gridPaper()) {
         HomeTopBar(speakers = false)
@@ -73,16 +77,36 @@ fun GalleryScreen() {
             when {
                 content == null -> Loading()
                 content.months.isEmpty() -> NoPhotos(header, scanning != null, error)
-                else -> SectionedList(
-                    if (albums) content.albums else content.months,
-                    if (albums) ALBUM_GRID else PHOTO_GRID,
-                    state = if (albums) albumState else monthState,
-                    top = listOf({ UpdateBanner() }, { if (error != null) ScanError(error!!) }, header),
-                    cell = if (albums) null else { item, modifier -> PhotoCell(item, modifier) },
-                )
+                else -> GalleryList(content, view, states[view.ordinal], error, header)
             }
         }
     }
+}
+
+@Composable
+private fun GalleryList(
+    content: GalleryContent,
+    view: GalleryView,
+    state: LazyListState,
+    error: String?,
+    header: @Composable () -> Unit,
+) {
+    val sections = when (view) {
+        GalleryView.TIMELINE -> content.months
+        GalleryView.ALBUMS -> content.albums
+        GalleryView.VIDEOS -> content.videos
+    }
+    val albums = view == GalleryView.ALBUMS
+    val none: @Composable () -> Unit = {
+        if (sections.isEmpty()) Text("Nog geen eigen video's.", Modifier.padding(16.dp))
+    }
+    SectionedList(
+        sections,
+        if (albums) ALBUM_GRID else PHOTO_GRID,
+        state = state,
+        top = listOf({ UpdateBanner() }, { if (error != null) ScanError(error) }, header, none),
+        cell = if (albums) null else { item, modifier -> PhotoCell(item, modifier) },
+    )
 }
 
 /** Geen foto's: nog aan het zoeken, mislukt, of echt leeg. */

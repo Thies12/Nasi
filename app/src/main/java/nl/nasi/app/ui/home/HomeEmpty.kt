@@ -20,6 +20,7 @@ import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.displayName
+import nl.nasi.app.ui.shell.rootFor
 
 /** Tijdens de allereerste keer zoeken, als er nog niets is. */
 @Composable
@@ -43,14 +44,13 @@ fun ScanError(error: String) {
 /** Zolang er nog niets gevonden is, kun je meteen de mappen in. */
 @Composable
 fun RootButtons() {
-    val account by LocalContainer.current.account.collectAsStateWithLifecycle()
+    val container = LocalContainer.current
+    val account by container.account.collectAsStateWithLifecycle()
+    val shared by container.showShared.collectAsStateWithLifecycle()
     val actions = LocalActions.current
-    Column(Modifier.padding(16.dp)) {
-        account?.roots.orEmpty().forEach { root ->
-            OutlinedButton(onClick = { actions.openFolder(root) }, Modifier.fillMaxWidth()) {
-                Text(root.displayName(account))
-            }
-        }
+    val root = account?.rootFor(shared) ?: return
+    OutlinedButton(onClick = { actions.openFolder(root) }, Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(root.displayName(account))
     }
 }
 

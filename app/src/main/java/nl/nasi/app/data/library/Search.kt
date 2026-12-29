@@ -3,6 +3,7 @@ package nl.nasi.app.data.library
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
 import java.lang.ref.SoftReference
+import java.util.concurrent.ConcurrentHashMap
 
 /** De volgorde hier is de volgorde van de groepen op het scherm. */
 enum class ResultType { ARTIST, ALBUM, SONG, SERIES, VIDEO, HOME_VIDEO, PHOTO, FOLDER, DOCUMENT }
@@ -183,6 +184,16 @@ private fun docsOf(catalog: Catalog): Sequence<SearchDoc> = sequence {
 /** De index zoals de schermen hem gebruiken. */
 class Library(val catalog: Catalog = Catalog()) {
     private var cached: SoftReference<SearchIndex>? = null
+    private val views = ConcurrentHashMap<String, Library>()
+
+    /**
+     * Alleen de gedeelde map [share], met alleen wat ergens thuishoort: geen hoezen tussen de foto's en geen
+     * hulpbestanden. Eén keer gemaakt; vraag dit niet op de main thread.
+     */
+    fun forShare(share: String): Library = views.getOrPut(share) {
+        val own = catalog.forShare(share)
+        Library(own.copy(photos = galleryPhotos(own, share), documents = own.documents.filterNot(::isCompanion)))
+    }
 
     /**
      * Pas opgebouwd bij de eerste zoekopdracht; vraag dit niet op de main thread. Bij een grote verzameling

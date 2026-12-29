@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
@@ -30,9 +31,12 @@ import nl.nasi.app.ui.cast.CastButton
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
 
-/** Bovenbalk van de hoofdschermen: menu, persoon of samen, zoeken en tv. Instellingen staat in het zijmenu. */
+/**
+ * Bovenbalk van de hoofdschermen en overzichten: menu, persoon of samen, zoeken en tv. Instellingen staat in
+ * het zijmenu.
+ */
 @Composable
-fun HomeTopBar(speakers: Boolean = true) {
+fun HomeTopBar(speakers: Boolean = true, back: Boolean = false, search: Boolean = true) {
     val container = LocalContainer.current
     val actions = LocalActions.current
     val account by container.account.collectAsStateWithLifecycle()
@@ -43,12 +47,13 @@ fun HomeTopBar(speakers: Boolean = true) {
     ) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             actions.openMenu?.let { open -> IconButton(onClick = open) { Icon(Icons.Rounded.Menu, "Menu openen") } }
+            if (back) IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Terug") }
             Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                 if (account?.sharedRoot != null) {
                     ShareSwitch(shared, { container.showShared.value = it }, Modifier.widthIn(max = 220.dp).fillMaxWidth())
                 }
             }
-            IconButton(onClick = { actions.openPage(Routes.SEARCH_ALL) }) { Icon(Icons.Rounded.Search, "Zoeken") }
+            if (search) IconButton(onClick = { actions.openPage(Routes.SEARCH_ALL) }) { Icon(Icons.Rounded.Search, "Zoeken") }
             CastButton(speakers = speakers)
         }
         HorizontalDivider(thickness = 1.dp, color = lineColor())

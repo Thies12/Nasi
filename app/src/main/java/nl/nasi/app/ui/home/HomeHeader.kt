@@ -25,22 +25,14 @@ import androidx.compose.ui.unit.dp
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.shell.Routes
 
-/** De knoppen onder de titel, om alles op een andere manier te bekijken. */
-private fun browseButtons(kind: HomeKind): List<Pair<String, String>> = when (kind) {
-    HomeKind.MUSIC -> listOf("Artiesten" to Routes.music(0), "Albums" to Routes.music(1), "Nummers" to Routes.music(2))
-    HomeKind.FILM -> listOf("Films" to Routes.videos(0), "Series" to Routes.videos(1), "Thuisvideo's" to Routes.videos(2))
-    // Foto's heeft eigen knoppen.
-    HomeKind.PHOTOS -> emptyList()
-    HomeKind.FILES -> listOf("Alle mappen" to Routes.FOLDERS)
-}
-
-/** Bij de thuisvideo's is er niets te kiezen tussen films en series: een platte lijst van alles. */
-private val HOME_BUTTONS = listOf("Alle thuisvideo's" to Routes.videos(2))
+/** De knoppen onder de titel van Muziek, om alles op een andere manier te bekijken. */
+private fun browseButtons(kind: HomeKind): List<Pair<String, String>> = if (kind != HomeKind.MUSIC) emptyList()
+else listOf("Artiesten" to Routes.music(0), "Albums" to Routes.music(1), "Nummers" to Routes.music(2))
 
 /** Grote titel met de weergaveschakelaar ernaast en daaronder de bladerknoppen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeHeader(kind: HomeKind, pills: Boolean = true, home: Boolean = false) {
+fun HomeHeader(kind: HomeKind, pills: Boolean = true) {
     val actions = LocalActions.current
     Column {
         // Past de schakelaar niet naast de titel (grote letters), dan komt hij eronder.
@@ -49,18 +41,18 @@ fun HomeHeader(kind: HomeKind, pills: Boolean = true, home: Boolean = false) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                if (home) "Thuisvideo's" else kind.label,
+                kind.label,
                 Modifier.align(Alignment.CenterVertically).semantics { heading() },
                 style = MaterialTheme.typography.displayMedium,
             )
-            // Thuisvideo's staan altijd als mappen, nooit als banden.
-            if (!home) ViewSwitch(kind, Modifier.align(Alignment.CenterVertically))
+            ViewSwitch(kind, Modifier.align(Alignment.CenterVertically))
         }
-        if (pills) Row(
+        val buttons = browseButtons(kind)
+        if (pills && buttons.isNotEmpty()) Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            (if (home) HOME_BUTTONS else browseButtons(kind)).forEach { (label, route) -> Pill(label) { actions.openPage(route) } }
+            buttons.forEach { (label, route) -> Pill(label) { actions.openPage(route) } }
         }
     }
 }

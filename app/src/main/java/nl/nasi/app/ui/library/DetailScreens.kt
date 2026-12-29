@@ -48,19 +48,24 @@ import nl.nasi.app.ui.browse.songItem
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
-import nl.nasi.app.ui.common.NasiTopBar
+import nl.nasi.app.ui.common.PageTitle
+import nl.nasi.app.ui.shell.HomeTopBar
+import nl.nasi.app.ui.shell.currentShare
 import nl.nasi.app.ui.common.Thumbnail
 import nl.nasi.app.ui.common.formatTime
 
 @Composable
 private fun DetailPage(title: String, speakers: Boolean = true, content: @Composable () -> Unit) {
-    Scaffold(topBar = { NasiTopBar(title, back = true, cast = true, speakers = speakers) }) { padding ->
-        Column(Modifier.padding(padding)) { content() }
+    Scaffold(topBar = { HomeTopBar(speakers = speakers, back = true) }) { padding ->
+        Column(Modifier.padding(padding)) {
+            PageTitle(title)
+            content()
+        }
     }
 }
 
 @Composable
-private fun Gone() = Message(Icons.Rounded.SearchOff, "Niet gevonden", "Dit staat niet meer in het overzicht.")
+private fun Gone() = Message(Icons.Rounded.SearchOff, "Niet gevonden", "Dit staat niet in de gekozen map. Kies bovenaan de andere map.")
 
 @Composable
 private fun Head(cover: NasEntry, title: String, lines: String, songs: List<NasEntry>?) {
@@ -98,10 +103,11 @@ private class Result<T>(val page: T?)
 @Composable
 fun ArtistScreen(key: String) {
     val library by LocalContainer.current.library.collectAsStateWithLifecycle()
-    val artists = library.catalog.artists
+    val share = currentShare() ?: return
     // Komen er betere gegevens binnen, dan kan de sleutel veranderen: dan zoeken we op een nummer ervan.
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
-    val result = computed("artist", key, artists) {
+    val result = computed("artist-$share", key, library.catalog.artists) {
+        val artists = library.forShare(share).catalog.artists
         val artist = artists.firstOrNull { it.key == key }
             ?: artists.firstOrNull { found -> found.tracks.any { it.entry.path.toUriString() == anchor } }
         Result(
@@ -123,9 +129,10 @@ fun ArtistScreen(key: String) {
 fun AlbumScreen(key: String) {
     val container = LocalContainer.current
     val library by container.library.collectAsStateWithLifecycle()
-    val albums = library.catalog.albums
+    val share = currentShare() ?: return
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
-    val result = computed("album", key, albums) {
+    val result = computed("album-$share", key, library.catalog.albums) {
+        val albums = library.forShare(share).catalog.albums
         val album = albums.firstOrNull { it.key == key }
             ?: albums.firstOrNull { found -> found.tracks.any { it.entry.path.toUriString() == anchor } }
         Result(
@@ -201,9 +208,9 @@ fun SeriesScreen(key: String) {
     val container = LocalContainer.current
     val library by container.library.collectAsStateWithLifecycle()
     val progress by container.progressStore.state.collectAsStateWithLifecycle()
-    val all = library.catalog.series
-    val result = computed("series", key, all, progress) {
-        Result(all.firstOrNull { it.key == key }?.let { seriesPage(it, progress) })
+    val share = currentShare() ?: return
+    val result = computed("series-$share", key, library.catalog.series, progress) {
+        Result(library.forShare(share).catalog.series.firstOrNull { it.key == key }?.let { seriesPage(it, progress) })
     }
     val page = result?.page
     DetailPage(page?.title ?: "Serie", speakers = false) {

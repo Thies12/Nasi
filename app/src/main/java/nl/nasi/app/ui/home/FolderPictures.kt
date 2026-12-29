@@ -13,28 +13,18 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.ui.rack.silverDisc
 import nl.nasi.app.ui.theme.Tint
 
 private val PICTURE = RoundedCornerShape(8.dp)
-private val ANGLES = listOf(-8f, 2f, 9f)
 
-/** Wat er bovenuit de map steekt. [lift] is 0 (rust) tot 1 (ingedrukt). */
+/** De hoes en een halve cd die bovenuit de map steken. [lift] is 0 (rust) tot 1 (ingedrukt). */
 @Composable
 internal fun BoxScope.FolderPictures(files: List<NasEntry>, width: Dp, tint: Tint, lift: Float) {
-    val first = files.firstOrNull() ?: return
-    if (first.kind == FileKind.AUDIO) {
-        Disc(width, tint, lift)
-        Picture(first, width * 0.52f, width * 0.52f, width * 0.1f, width * 0.08f - 10.dp * lift, -6f)
-        return
-    }
-    val places = if (files.size == 1) listOf(1) else if (files.size == 2) listOf(0, 2) else listOf(0, 1, 2)
-    files.zip(places).forEach { (file, place) ->
-        val y = width * (if (place == 1) 0.04f else 0.1f) - (6 + place * 3).dp * lift
-        Picture(file, width * 0.42f, width * 0.52f, width * (0.08f + 0.21f * place), y, ANGLES[place])
-    }
+    val cover = files.firstOrNull() ?: return
+    Disc(width, tint, lift)
+    Picture(cover, width * 0.52f, width * 0.52f, width * 0.1f, width * 0.08f - 10.dp * lift, -6f)
 }
 
 @Composable

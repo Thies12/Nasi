@@ -26,9 +26,10 @@ internal fun photoAlbums(photos: List<Photo>, account: NasAccount?): List<UiItem
     // groupBy houdt de volgorde van het eerste voorkomen.
     photos.groupBy { it.entry.path.parent!! }.map { (folder, inside) ->
         val count = inside.size
-        val videos = inside.any { it.entry.kind == FileKind.VIDEO }
+        val videos = inside.count { it.entry.kind == FileKind.VIDEO }
         val what = when {
-            videos -> if (count == 1) "video" else "foto's en video's"
+            videos == count -> if (count == 1) "video" else "video's"
+            videos > 0 -> "foto's en video's"
             count == 1 -> "foto"
             else -> "foto's"
         }

@@ -15,12 +15,15 @@ te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
   de app Nasi TV op de tv zelf (zie hieronder).
 - Muziek op Sonos: speakers en groepen op dezelfde wifi staan in dezelfde keuzelijst. Alleen muziek; nummers in
   een bestandstype dat Sonos niet kent (bijvoorbeeld Opus) worden overgeslagen.
-- Foto's als in een gewone fotobibliotheek: je eigen of de gezamenlijke foto's en video's, als tijdlijn per
-  maand of als albums. De miniaturen worden op de achtergrond klaargezet.
-- Muziek op artiest, album en nummer; video's als films en series (per seizoen, met volgende aflevering), met
-  je thuisvideo's daar duidelijk van gescheiden. De app leidt dat af uit de map- en bestandsnamen; klopt het
-  niet, dan zeg je per map zelf of het films of thuisvideo's zijn. Lange lijsten hebben kopjes en een schuifbalk
-  met letter of maand.
+- De app deelt alles in op wat het is, niet op de map waar het staat. De schakelaar tussen je eigen map en de
+  gezamenlijke geldt overal, ook bij zoeken, en verandert alleen als je hem zelf omzet.
+- Foto's als in een gewone fotobibliotheek: foto's en je eigen video's samen, als tijdlijn per maand, als albums
+  of alleen de video's. De miniaturen worden op de achtergrond klaargezet.
+- Bestanden: al het overige, in groepen zoals boeken, documenten, pdf's, presentaties en tabellen, elk met een
+  eigen zoekveld. De gewone mappen staan achter een knop.
+- Muziek op artiest, album en nummer; Film toont alleen films en series, met posters (series per seizoen, met
+  volgende aflevering). Wat een film is en wat een eigen video, leidt de app af uit de namen; klopt het niet, dan
+  houd je hem ingedrukt en zeg je het zelf. Lange lijsten hebben kopjes en een schuifbalk met letter of maand.
 - Titels, series en albums komen uit mappen en bestandsnamen; muziekinfo uit de bestanden vult dat later
   rustig aan (uit te zetten). Er wordt niets op internet opgezocht.
 - Foto's bekijken en inzoomen, video's verder kijken waar je was, muziek die doorspeelt met het scherm uit.

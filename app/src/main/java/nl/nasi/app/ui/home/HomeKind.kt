@@ -15,11 +15,5 @@ data class FolderItem(
     val count: Int,
 )
 
-/** Rij op een hoofdscherm. folder is de bovenliggende map; [home] is waar bij een rij met thuisvideo's. */
-data class FolderShelf(
-    val key: String,
-    val title: String,
-    val folder: NasPath,
-    val items: List<FolderItem>,
-    val home: Boolean = false,
-)
+/** Rij op het hoofdscherm van Muziek. folder is de bovenliggende map. */
+data class FolderShelf(val key: String, val title: String, val folder: NasPath, val items: List<FolderItem>)

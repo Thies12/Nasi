@@ -3,10 +3,10 @@ package nl.nasi.app.data.library
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
 
-/** Een film (of serie) om te kijken, of een eigen thuisvideo. */
+/** Een film (of serie) om te kijken, of een eigen video. */
 enum class VideoKind { FILM, HOME }
 
-/** De keuzes met voor [folder] de keuze [kind]; null haalt hem weg (ongedaan maken). */
+/** De keuzes met voor [folder] (een map of een los bestand) de keuze [kind]; null haalt hem weg. */
 fun Map<NasPath, VideoKind>.choosing(folder: NasPath, kind: VideoKind?): Map<NasPath, VideoKind> =
     if (kind == null) this - folder else this + (folder to kind)
 
@@ -77,6 +77,8 @@ class VideoSorter(
 
     /** Een video die geen aflevering is. [year] is het jaartal achter de titel, als dat er is. */
     fun kindOf(video: NasEntry, year: Int?): VideoKind {
+        // Een keuze voor dit ene bestand gaat voor die van de map.
+        choices[video.path]?.let { return it }
         val folder = hint(video.path.parent!!)
         folder.chosen?.let { return it }
         return when {
@@ -92,6 +94,7 @@ class VideoSorter(
 
     /** Een aflevering blijft bij de series, tenzij de gebruiker of de map zegt dat het thuisvideo's zijn. */
     fun isHomeEpisode(video: NasEntry): Boolean {
+        choices[video.path]?.let { return it == VideoKind.HOME }
         val folder = hint(video.path.parent!!)
         folder.chosen?.let { return it == VideoKind.HOME }
         return folder.personal && !folder.titled && !hasTitleYear(video.name)

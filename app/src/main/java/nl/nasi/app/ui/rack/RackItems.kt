@@ -55,7 +55,7 @@ private fun counted(count: Int, one: String, many: String) = if (count == 1) "1 
 
 private fun discs(catalog: Catalog, share: String): List<RackItem> {
     val tracks = catalog.tracks.associateBy { it.entry.path }
-    return homeShelves(catalog, share, HomeKind.MUSIC)
+    return homeShelves(catalog, share)
         .flatMap { it.items }
         .map { disc(it, it.files.mapNotNull { file -> tracks[file.path] }) }
         .sortedWith(compareBy<RackItem, String>(NaturalOrder) { it.jump }.thenBy(NaturalOrder) { it.subtitle.ifEmpty { it.title } })

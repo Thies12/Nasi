@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import nl.nasi.app.ui.theme.SongDivider
 
 /** Seint als iemand het tabblad waar hij al is nog eens aantikt. */
 val LocalScrollTop = compositionLocalOf<Flow<Unit>> { emptyFlow() }
@@ -56,6 +57,15 @@ fun headerPositions(sections: List<Section>, columns: Int, before: Int): List<Pa
     }
 }
 
+/** Zoals [headerPositions], maar met een label per regel: dat van het eerste ding erop. */
+fun rowPositions(sections: List<Section>, columns: Int, before: Int, label: (UiItem) -> String): List<Pair<String, Int>> {
+    var at = before
+    return sections.flatMap { section ->
+        if (section.header != null) at++
+        (section.items.indices step columns).map { label(section.items[it]) to at++ }
+    }
+}
+
 /** Lange lijst met kopjes die blijven staan en een schuifbalk met letter of datum. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -66,6 +76,8 @@ fun SectionedList(
     state: LazyListState = rememberLazyListState(),
     top: List<@Composable () -> Unit> = emptyList(),
     extra: LazyListScope.() -> Unit = {},
+    /** Wat de schuifbalk per regel toont, als er geen kopjes zijn die dat doen. */
+    scrollLabel: ((UiItem) -> String)? = null,
     /** Een eigen tegel in plaats van [ItemTile]. */
     cell: (@Composable (UiItem, Modifier) -> Unit)? = null,
 ) {
@@ -76,13 +88,20 @@ fun SectionedList(
         // Op een breed scherm mogen de tegels wat groter.
         val tile = layout.tile?.let { if (isWide(maxWidth, maxHeight)) it * 1.2f else it }
         val columns = tile?.let { ((maxWidth - layout.edge * 2 + gap) / (it + gap)).toInt().coerceAtLeast(2) } ?: 1
-        val positions = remember(sections, columns, top.size) { headerPositions(sections, columns, top.size) }
+        val positions = remember(sections, columns, top.size) {
+            if (scrollLabel == null) headerPositions(sections, columns, top.size)
+            else rowPositions(sections, columns, top.size, scrollLabel)
+        }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             top.forEachIndexed { index, content -> item(key = "top$index") { content() } }
             sections.forEach { section ->
                 if (section.header != null) stickyHeader(key = "h:${section.header}") { Header(section.header) }
                 if (layout.tile == null) {
-                    items(section.items.size, key = { section.items[it].key }) { ItemRow(section.items[it]) }
+                    items(section.items.size, key = { section.items[it].key }) { index ->
+                        val item = section.items[index]
+                        if (index > 0) SongLineAbove(item)
+                        ItemRow(item)
+                    }
                 } else {
                     // Niet vooraf in rijen knippen: dat zou elk item meteen maken.
                     val count = section.items.size
@@ -106,6 +125,14 @@ fun SectionedList(
         }
         FastScroller(state, { at -> positions.lastOrNull { it.second <= at }?.first.orEmpty() }, Modifier.align(Alignment.TopEnd))
     }
+}
+
+/** Tussen nummers een lijntje, uitgelijnd met de titel; andere regels krijgen niets. */
+@Composable
+fun SongLineAbove(item: UiItem) {
+    if (!item.key.startsWith("song:")) return
+    // Zonder plaatje begint de titel vooraan.
+    SongDivider(MaterialTheme.colorScheme.onSurface, start = if (item.cover == null) 16.dp else 88.dp)
 }
 
 @Composable

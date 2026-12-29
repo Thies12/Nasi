@@ -114,7 +114,7 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
                     },
                 )
             } else {
-                NasiTopBar(folder.displayName(account), back = !folder.isRoot, cast = true, search = false) {
+                NasiTopBar(folder.displayName(account), back = true, cast = true, search = false) {
                     if (!folder.isRoot && hasVideos(folder)) KindMenuButton(folder)
                     IconButton(onClick = { actions.openPage(Routes.searchIn(folder)) }) {
                         Icon(Icons.Rounded.Search, "Zoek in deze map")

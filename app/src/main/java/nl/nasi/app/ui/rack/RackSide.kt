@@ -1,5 +1,7 @@
 package nl.nasi.app.ui.rack
 
+import nl.nasi.app.ui.theme.SongDivider
+import androidx.compose.material3.LocalContentColor
 import nl.nasi.app.ui.theme.thinBorder
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -130,6 +132,7 @@ private fun Contents(item: RackItem, modifier: Modifier, onPlayFrom: (Int) -> Un
     LazyColumn(modifier.padding(bottom = 8.dp)) {
         itemsIndexed(item.files) { index, entry ->
             val track = if (entry.kind == FileKind.AUDIO) trackOf(entry, tags[entry.path.toUriString()]) else null
+            if (index > 0 && track != null) SongDivider(LocalContentColor.current, start = 52.dp)
             ContentRow(entry, track?.number ?: (index + 1), track?.title) { onPlayFrom(index) }
         }
     }

@@ -10,7 +10,7 @@ import nl.nasi.app.data.library.choosing
 import nl.nasi.app.data.nas.NasPath
 
 /**
- * Per map de keuze "films" of "thuisvideo's". Staat alleen op de telefoon, op share en pad, zodat hij bij elk
+ * Per map (of los bestand) de keuze "films" of "eigen video's". Staat alleen op de telefoon, op share en pad, zodat hij bij elk
  * adres van de NAS geldt.
  */
 class KindStore(context: Context) {

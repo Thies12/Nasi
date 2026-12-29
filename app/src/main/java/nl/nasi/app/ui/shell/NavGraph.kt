@@ -5,7 +5,10 @@ import nl.nasi.app.ui.panel.TreeViewModel
 import nl.nasi.app.ui.library.SeriesScreen
 import nl.nasi.app.ui.library.ArtistScreen
 import nl.nasi.app.ui.library.AlbumScreen
-import nl.nasi.app.ui.folders.FoldersScreen
+import nl.nasi.app.data.library.FileGroup
+import nl.nasi.app.ui.files.FileGroupScreen
+import nl.nasi.app.ui.files.FilesScreen
+import nl.nasi.app.ui.film.FilmScreen
 import androidx.navigation.navArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.compose.animation.fadeIn
@@ -23,7 +26,6 @@ import nl.nasi.app.ui.backup.TrashScreen
 import nl.nasi.app.ui.common.Origin
 import nl.nasi.app.ui.folder.FolderScreen
 import nl.nasi.app.ui.library.MusicScreen
-import nl.nasi.app.ui.library.VideosScreen
 import nl.nasi.app.ui.settings.AccountScreen
 import nl.nasi.app.ui.settings.SettingsScreen
 import nl.nasi.app.ui.document.DocumentScreen
@@ -48,24 +50,32 @@ fun NavGraph(navigation: NavHostController, tree: TreeViewModel, modifier: Modif
         popExitTransition = { fadeOut() },
     ) {
         HomeKind.entries.forEach { kind ->
-            composable(Routes.home(kind)) { if (kind == HomeKind.PHOTOS) GalleryScreen() else HomeScreen(kind) }
+            composable(Routes.home(kind)) {
+                when (kind) {
+                    HomeKind.MUSIC -> HomeScreen()
+                    HomeKind.FILM -> FilmScreen()
+                    HomeKind.PHOTOS -> GalleryScreen()
+                    HomeKind.FILES -> FilesScreen()
+                }
+            }
         }
         composable(
             Routes.CAROUSEL,
-            listOf(optional("start"), optional("home")),
+            listOf(optional("start")),
             enterTransition = { fadeIn() + scaleIn(initialScale = 0.9f) },
         ) { entry ->
             val start = entry.arguments?.getString("start")?.let(NasPath::parse)
-            CarouselScreen(entry.path(), entry.kind(), start, entry.arguments?.getString("home") == "true")
+            CarouselScreen(entry.path(), entry.kind(), start)
         }
         composable(Routes.DOCUMENT) { DocumentScreen(it.path()) }
-        composable(Routes.VIDEOS, listOf(optional("chip"))) { VideosScreen(it.chip()) }
         composable(Routes.PHOTO_FOLDER) { PhotoFolderScreen(it.path()) }
         composable(Routes.MUSIC, listOf(optional("chip"))) { MusicScreen(it.chip()) }
         composable(Routes.SEARCH, listOf(optional("within"))) { entry ->
             SearchScreen(entry.arguments?.getString("within")?.let(NasPath::parse))
         }
-        composable(Routes.FOLDERS) { FoldersScreen(tree) }
+        composable(Routes.FILE_GROUP) { entry ->
+            FileGroupScreen(FileGroup.valueOf(entry.arguments?.getString("group") ?: FileGroup.OTHER.name))
+        }
         composable(Routes.ARTIST) { ArtistScreen(it.arguments?.getString("key").orEmpty()) }
         composable(Routes.ALBUM) { AlbumScreen(it.arguments?.getString("key").orEmpty()) }
         composable(Routes.SERIES) { SeriesScreen(it.arguments?.getString("key").orEmpty()) }
@@ -97,6 +107,6 @@ private fun optional(name: String) = navArgument(name) {
 
 private fun NavBackStackEntry.path(): NasPath = NasPath.parse(arguments?.getString("uri").orEmpty())
 
-private fun NavBackStackEntry.kind(): HomeKind = HomeKind.valueOf(arguments?.getString("kind") ?: HomeKind.FILES.name)
+private fun NavBackStackEntry.kind(): HomeKind = HomeKind.valueOf(arguments?.getString("kind") ?: HomeKind.FILM.name)
 
 private fun NavBackStackEntry.chip(): Int = arguments?.getString("chip")?.toIntOrNull() ?: 0
