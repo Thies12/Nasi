@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.cast
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,14 +42,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.R
 import nl.nasi.app.cast.CastState
 import nl.nasi.app.cast.CastTarget
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.theme.Retro
 
 /** Vel van onderen: kies een tv of speaker, of bedien wat er speelt. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastDialog(speakers: Boolean = true, onDismiss: () -> Unit) {
-    val cast = LocalContainer.current.cast
+    val cast = LocalApp.current.cast
     val state by cast.state.collectAsStateWithLifecycle()
     if (!state.connected) {
         DisposableEffect(Unit) {
@@ -128,7 +128,7 @@ private fun Targets(state: CastState, speakers: Boolean) {
 /** Een grote gekleurde rij per apparaat; tijdens het verbinden niet aan te tikken. */
 @Composable
 private fun TargetRow(target: CastTarget, index: Int, busy: Boolean) {
-    val cast = LocalContainer.current.cast
+    val cast = LocalApp.current.cast
     val tint = Retro.tints[index % Retro.tints.size]
     val shape = RoundedCornerShape(16.dp)
     Row(

@@ -1,5 +1,6 @@
 package nl.nasi.app.data.transfer
 
+import nl.nasi.app.Transfers
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -17,21 +18,21 @@ import java.util.UUID
 import java.util.concurrent.CancellationException
 
 /** Beheert de wachtrij met uploads en downloads. */
-class TransferManager(private val context: Context, private val client: () -> NasClient?) {
+class TransferManager(private val context: Context, private val client: () -> NasClient?) : Transfers {
     private val store = TransferStore(File(context.filesDir, "transfers.json"))
     private val scheduler = TransferScheduler(context)
     private val runner = TransferRunner(context, store)
     private val running = Mutex()
 
-    val transfers: Flow<List<Transfer>> = store.transfers
+    override val transfers: Flow<List<Transfer>> = store.transfers
 
     fun enqueueUploads(uris: List<Uri>, folder: NasPath) = enqueue(uris.map { uploadRecord(it, folder) })
 
     /** Mappen worden overgeslagen. */
-    fun enqueueDownloads(entries: List<NasEntry>) =
+    override fun enqueueDownloads(entries: List<NasEntry>) =
         enqueue(entries.filterNot { it.isFolder }.map { downloadRecord(it) })
 
-    fun cancel(id: String) = store.updateTransfer(id) {
+    override fun cancel(id: String) = store.updateTransfer(id) {
         if (it.state == TransferState.WAITING || it.state == TransferState.RUNNING) {
             it.copy(state = TransferState.CANCELLED, error = null)
         } else {
@@ -40,7 +41,7 @@ class TransferManager(private val context: Context, private val client: () -> Na
     }
 
     /** Alleen mislukte en geannuleerde overdrachten, zodat er niets dubbel komt. */
-    fun retry(id: String) {
+    override fun retry(id: String) {
         val state = store.find(id)?.transfer?.state
         if (state != TransferState.FAILED && state != TransferState.CANCELLED) return
         store.update(id) {
@@ -50,7 +51,7 @@ class TransferManager(private val context: Context, private val client: () -> Na
         scheduler.start()
     }
 
-    fun clearFinished() = store.removeIf {
+    override fun clearFinished() = store.removeIf {
         it.transfer.state != TransferState.WAITING && it.transfer.state != TransferState.RUNNING
     }
 

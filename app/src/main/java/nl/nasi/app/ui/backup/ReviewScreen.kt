@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.backup
 
+import nl.nasi.app.LocalApp
 import nl.nasi.app.ui.common.isWide
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -33,7 +34,6 @@ import nl.nasi.app.data.backup.BackupRecord
 import nl.nasi.app.data.backup.BackupStatus
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.shell.Routes
@@ -41,7 +41,7 @@ import nl.nasi.app.ui.shell.Routes
 /** Foto's die van de telefoon verwijderd zijn: houden of naar de prullenbak. */
 @Composable
 fun ReviewScreen() {
-    val backup = LocalContainer.current.backup
+    val backup = LocalApp.current.backup
     val actions = LocalActions.current
     val data by backup.data.collectAsStateWithLifecycle()
     val busy by backup.busy.collectAsStateWithLifecycle()

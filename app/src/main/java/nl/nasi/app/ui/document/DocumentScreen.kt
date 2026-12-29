@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.document
 
+import nl.nasi.app.LocalApp
 import android.content.ActivityNotFoundException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,6 @@ import nl.nasi.app.data.document.DocumentType
 import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.NasiTopBar
 
@@ -47,7 +47,7 @@ fun canShowDocument(name: String): Boolean = DocumentType.of(name) != null
 
 @Composable
 fun DocumentScreen(path: NasPath) {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val actions = LocalActions.current
     val context = LocalContext.current
     val model = viewModel(key = "document:${path.toUriString()}") { DocumentViewModel(container, path) }

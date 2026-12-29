@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.cast
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +14,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.nasi.app.cast.CastState
 import nl.nasi.app.data.nas.NasPath
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.music.CastSource
 import nl.nasi.app.ui.music.SeekBar
 import nl.nasi.app.ui.music.TransportButtons
@@ -30,7 +30,7 @@ fun castTint(state: CastState): Tint {
 /** Titel, tijd, knoppen en volume van wat er op de tv of speaker speelt. */
 @Composable
 fun CastControls(state: CastState, tint: Tint, modifier: Modifier = Modifier) {
-    val source = CastSource(state, LocalContainer.current.cast)
+    val source = CastSource(state, LocalApp.current.cast)
     Column(
         modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 @Composable
-fun ColumnScope.NotificationsStep(model: WizardViewModel) {
+fun ColumnScope.PhoneNotificationsStep(model: WizardViewModel) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.go(WizardStep.DONE)
     }

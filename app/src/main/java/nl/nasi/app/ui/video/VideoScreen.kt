@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.video
 
+import nl.nasi.app.LocalApp
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import androidx.media3.ui.PlayerView
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.ErrorMessage
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.SystemBars
 import nl.nasi.app.ui.open.OpenTopBar
 
@@ -31,7 +31,7 @@ import nl.nasi.app.ui.open.OpenTopBar
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoScreen(path: NasPath) {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val context = LocalContext.current
     val actions = LocalActions.current
     val model = viewModel { VideoViewModel(context, container, path) }

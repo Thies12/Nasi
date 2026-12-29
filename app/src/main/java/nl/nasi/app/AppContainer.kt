@@ -1,19 +1,17 @@
 package nl.nasi.app
 
-import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.Flow
+import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.data.media.tagPermit
 import nl.nasi.app.data.media.CoverPreviews
 import nl.nasi.app.data.media.PhotoWarmer
 import kotlinx.coroutines.flow.collectLatest
 import nl.nasi.app.data.index.TagPermit
 import nl.nasi.app.data.media.readTrackTags
-import nl.nasi.app.data.library.buildCatalog
 import nl.nasi.app.data.library.Library
 import nl.nasi.app.data.index.TagStore
 import nl.nasi.app.data.index.TagIndexer
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.delay
@@ -44,6 +42,9 @@ import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.data.backup.BackupManager
 import nl.nasi.app.data.settings.AccountStore
+import nl.nasi.app.data.settings.AndroidPrefs
+import nl.nasi.app.data.settings.PasswordCipher
+import nl.nasi.app.data.media.storeSmall
 import nl.nasi.app.data.settings.KindStore
 import nl.nasi.app.data.settings.ProgressStore
 import nl.nasi.app.data.settings.UiPrefs
@@ -54,42 +55,41 @@ import nl.nasi.app.data.transfer.TransferState
 import nl.nasi.app.data.update.UpdateManager
 import nl.nasi.app.playback.MusicController
 
-private const val PUBLISH_EVERY_MS = 2_000L
 /** Ruimer dan de miniatuur zelf: Android geeft anders soms een heel klein plaatje. */
 private const val THUMB_SOURCE = 640
 
 /** Alle onderdelen van de app op één plek. */
-class AppContainer(context: Context) {
+class AppContainer(context: Context) : Container {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val accountStore = AccountStore(app)
-    val progressStore = ProgressStore(app)
-    val uiPrefs = UiPrefs(app)
+    val accountStore = AccountStore(AndroidPrefs(app, "account")) { PasswordCipher() }
+    override val progressStore = ProgressStore(AndroidPrefs(app, "progress"))
+    override val uiPrefs = UiPrefs(AndroidPrefs(app, "ui"))
     /** Zelf gekozen mappen met films of thuisvideo's. */
-    val kinds = KindStore(app)
+    override val kinds = KindStore(AndroidPrefs(app, "kinds"))
     val music = MusicController(app)
     val tvPairings = TvPairings(app)
     val cast: CastManager = CastManager(app, { client }, music, progressStore, tvPairings) { tags.tags.value }
     private val indexStore = IndexStore(app.filesDir)
 
     private val currentAccount = MutableStateFlow(accountStore.load())
-    val account: StateFlow<NasAccount?> = currentAccount.asStateFlow()
+    override val account: StateFlow<NasAccount?> = currentAccount.asStateFlow()
 
     /** null als niemand ingelogd is. */
     @Volatile
     var client: NasClient? = currentAccount.value?.let { NasClient(it, it.isReadOnly()) }
         private set
 
-    val transferManager = TransferManager(app) { client }
+    override val transferManager = TransferManager(app) { client }
     val openFile = OpenFile(app) { client }
-    val images = NasImages(app) { client }
+    override val images = NasImages(app, app.noBackupFilesDir, app.cacheDir) { client }
     val imageLoader: ImageLoader get() = images.loader
     val dataSourceFactory = NasDataSourceFactory { client }
-    val mediaIndex = MediaIndexer(scope, indexStore) { client?.let { ScanSource(it.account, it::list) } }
+    override val mediaIndex = MediaIndexer(scope, indexStore) { client?.let { ScanSource(it.account, it::list) } }
 
     /** De schakelaar bovenaan: uit is je eigen map, aan de gezamenlijke. */
-    val showShared = MutableStateFlow(false)
+    override val showShared = MutableStateFlow(false)
 
     /** Waar als er een video speelt; dan wordt er op de achtergrond niets gelezen. */
     @Volatile
@@ -99,9 +99,9 @@ class AppContainer(context: Context) {
     private var transferring = false
 
     /** Voorproefjes van alle hoezen voor de bak. */
-    val coverPreviews = CoverPreviews(images) { mayReadCovers() }
+    override val coverPreviews = CoverPreviews(images) { mayReadCovers() }
 
-    val tags = TagIndexer(
+    override val tags = TagIndexer(
         scope,
         TagStore(app.filesDir),
         permit = {
@@ -110,28 +110,7 @@ class AppContainer(context: Context) {
         read = { readTrackTags(requireClient(), it) },
     )
 
-    /**
-     * De index geordend voor bladeren en zoeken. Hooguit eens per twee seconden, en alleen bij verschil; een
-     * eigen keuze voor films of thuisvideo's telt meteen.
-     */
-    val library: StateFlow<Library> = combine(mediaIndex.index, tags.tags) { index, known -> index to known }
-        .distinctUntilChanged { old, new ->
-            old.first?.items == new.first?.items && old.first?.folders == new.first?.folders && old.second == new.second
-        }
-        .conflate()
-        .transform {
-            emit(it)
-            // Zonder index (opstarten, uitloggen) niet wachten op de volgende.
-            if (it.first != null) delay(PUBLISH_EVERY_MS)
-        }
-        .combine(kinds.choices) { found, chosen -> found to chosen }
-        .conflate()
-        .scan(Library()) { previous, (found, chosen) ->
-            val (index, known) = found
-            Library(buildCatalog(index, known, chosen).reusing(previous.catalog))
-        }
-        .flowOn(Dispatchers.Default)
-        .stateIn(scope, SharingStarted.Eagerly, Library())
+    override val library: StateFlow<Library> = libraryFlow(scope, mediaIndex, tags, kinds)
 
     val updates = UpdateManager(app, scope, BuildConfig.UPDATE_API, BuildConfig.VERSION_NAME)
 
@@ -140,6 +119,18 @@ class AppContainer(context: Context) {
         // Meteen van het bestand op de telefoon, zodat de foto straks niet van de NAS gelezen hoeft te worden.
         images.storeSmall(entry, app.contentResolver.loadThumbnail(item.uri, Size(THUMB_SOURCE, THUMB_SOURCE), null))
     }
+
+    override val playingHere: StateFlow<NasPath?> =
+        music.state.map { it.current?.path }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val playing: Flow<NasPath?> = combine(music.state, cast.state) { here, tv ->
+        if (tv.connected) tv.current?.path else here.current?.path
+    }.distinctUntilChanged()
+
+    override val hasBackup = true
+    override val asksNotifications = true
+
+    override fun isReadOnly(account: NasAccount): Boolean = account.isReadOnly()
 
     init {
         backup.start()
@@ -206,17 +197,17 @@ class AppContainer(context: Context) {
 
     private fun isCharging(): Boolean = app.getSystemService(BatteryManager::class.java).isCharging
 
-    fun requireClient(): NasClient =
+    override fun requireClient(): NasClient =
         client ?: throw NasException(NasException.Reason.OTHER, "Je bent niet ingelogd.")
 
     /**
      * Test de login en één gedeelde map, en bewaart het account pas als dat lukt.
      * Hetzelfde account op een nieuw adres of wachtwoord behoudt alles; een ander account wist eerst.
      */
-    suspend fun signIn(account: NasAccount) {
+    override suspend fun signIn(account: NasAccount) {
         val candidate = NasClient(account, account.isReadOnly())
         try {
-            withContext(Dispatchers.IO) { verify(candidate) }
+            withContext(Dispatchers.IO) { verifyLogin(candidate) }
         } catch (error: Throwable) {
             withContext(Dispatchers.IO) { candidate.close() }
             throw error
@@ -232,18 +223,6 @@ class AppContainer(context: Context) {
         currentAccount.value = account
         backup.start()
         mediaIndex.refresh()
-    }
-
-    /** Eén werkende gedeelde map is genoeg. */
-    private fun verify(candidate: NasClient) {
-        candidate.testLogin()
-        val account = candidate.account
-        try {
-            candidate.checkShare(account.personalShare)
-        } catch (error: NasException) {
-            if (account.sharedShare.isBlank()) throw error
-            runCatching { candidate.checkShare(account.sharedShare) }.getOrElse { throw error }
-        }
     }
 
     /** Stopt de overdrachten en wist alles van deze persoon. */
@@ -269,11 +248,11 @@ class AppContainer(context: Context) {
     }
 
     /** Loopt door als het scherm dat erom vroeg verdwijnt. */
-    fun signOutNow() {
+    override fun signOutNow() {
         scope.launch { signOut() }
     }
 
-    fun clearCacheNow() {
+    override fun clearCacheNow() {
         scope.launch(Dispatchers.IO) { clearCache() }
     }
 

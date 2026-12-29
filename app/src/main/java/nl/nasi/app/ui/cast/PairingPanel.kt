@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.cast
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,13 +23,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import nl.nasi.app.cast.PairingState
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.link.Link
 
 /** De code van de tv overtypen. */
 @Composable
 fun PairingPanel(pairing: PairingState) {
-    val cast = LocalContainer.current.cast
+    val cast = LocalApp.current.cast
     var code by rememberSaveable(pairing.id) { mutableStateOf("") }
     val complete = code.length == Link.CODE_DIGITS
     val submit = { if (complete && !pairing.busy) cast.submitCode(code) }

@@ -1,0 +1,41 @@
+package nl.nasi.app.data.settings
+
+import nl.nasi.app.data.nas.NasAccount
+
+/** Bewaart wie er ingelogd is. */
+/** [makeCipher] pas aanroepen als er echt een wachtwoord is. */
+class AccountStore(private val prefs: Prefs, makeCipher: () -> PasswordBox) {
+    private val cipher by lazy(makeCipher)
+
+    /** Geeft null als niemand ingelogd is, ook als de sleutel van het wachtwoord kwijt is. */
+    fun load(): NasAccount? {
+        val host = prefs.getString("host", null) ?: return null
+        return runCatching {
+            NasAccount(
+                host = host,
+                port = prefs.getInt("port", NasAccount.DEFAULT_PORT),
+                user = prefs.getString("user", null)!!,
+                password = cipher.decrypt(prefs.getString("password", null)!!),
+                personalShare = prefs.getString("personalShare", null)!!,
+                sharedShare = prefs.getString("sharedShare", "")!!,
+            )
+        }.getOrElse {
+            clear()
+            null
+        }
+    }
+
+    fun save(account: NasAccount) {
+        val password = cipher.encrypt(account.password)
+        prefs.edit(commit = true) {
+            putString("host", account.host)
+            putInt("port", account.port)
+            putString("user", account.user)
+            putString("password", password)
+            putString("personalShare", account.personalShare)
+            putString("sharedShare", account.sharedShare)
+        }
+    }
+
+    fun clear() = prefs.edit(commit = true) { clear() }
+}

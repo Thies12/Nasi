@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.update
 
+import nl.nasi.app.LocalApp
 import nl.nasi.app.ui.theme.thinBorder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,12 +21,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.data.update.Release
 import nl.nasi.app.data.update.UpdateState
 import nl.nasi.app.data.update.plainNotes
-import nl.nasi.app.ui.common.LocalContainer
 
 /** "Nieuwe versie klaar" met uitleg en voortgang. Toont niets als er niets is. */
 @Composable
-fun UpdateBanner() {
-    val updates = LocalContainer.current.updates
+fun PhoneUpdateBanner() {
+    val updates = LocalApp.current.updates
     val state by updates.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     when (val now = state) {

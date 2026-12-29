@@ -10,10 +10,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Versleutelt het wachtwoord met een AES-GCM-sleutel die de Android Keystore niet verlaat. */
-internal class PasswordCipher(private val alias: String = "nasi_account") {
+internal class PasswordCipher(private val alias: String = "nasi_account") : PasswordBox {
     private val keyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
-    fun encrypt(text: String): String {
+    override fun encrypt(text: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, existingKey() ?: createKey())
         val data = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
@@ -21,7 +21,7 @@ internal class PasswordCipher(private val alias: String = "nasi_account") {
     }
 
     /** Gooit een fout als de sleutel weg is of de gegevens niet kloppen. */
-    fun decrypt(encoded: String): String {
+    override fun decrypt(encoded: String): String {
         val bytes = Base64.decode(encoded, Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         val key = checkNotNull(existingKey()) { "Sleutel ontbreekt" }

@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.backup
 
+import nl.nasi.app.LocalApp
 import nl.nasi.app.ui.theme.thinBorder
 import android.util.Size
 import androidx.compose.foundation.Image
@@ -34,12 +35,11 @@ import nl.nasi.app.data.backup.GalleryAccess
 import nl.nasi.app.data.backup.PhoneAlbum
 import nl.nasi.app.data.backup.PhoneItem
 import nl.nasi.app.data.backup.albumsOf
-import nl.nasi.app.ui.common.LocalContainer
 
 /** De albums van de telefoon, leeg zonder toegang. */
 @Composable
 internal fun albumChoices(access: GalleryAccess): List<PhoneAlbum> {
-    val gallery = LocalContainer.current.backup.gallery
+    val gallery = LocalApp.current.backup.gallery
     val albums by produceState(emptyList<PhoneAlbum>(), access) {
         value = if (access == GalleryAccess.NONE) emptyList()
         else withContext(Dispatchers.IO) { albumsOf(gallery.read().items) }

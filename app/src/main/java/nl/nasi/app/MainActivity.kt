@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.common.LocalPlatform
 import nl.nasi.app.ui.shell.AppRoot
 import nl.nasi.app.ui.theme.NasiTheme
 import nl.nasi.app.ui.theme.isNasiDark
@@ -37,7 +38,11 @@ class MainActivity : ComponentActivity() {
             val mode by container.uiPrefs.themeMode.collectAsStateWithLifecycle()
             NasiTheme(mode) {
                 FollowTheme()
-                CompositionLocalProvider(LocalContainer provides container) { AppRoot() }
+                CompositionLocalProvider(
+                    LocalContainer provides container,
+                    LocalApp provides container,
+                    LocalPlatform provides PhoneUi,
+                ) { AppRoot() }
             }
         }
     }

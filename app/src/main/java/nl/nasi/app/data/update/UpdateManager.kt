@@ -111,7 +111,7 @@ class UpdateManager(
         folder.mkdirs()
         val apk = File(folder, "Nasi-${release.version}.apk")
         try {
-            client.download(release.apkUrl, apk, { showProgress(release, it) }) { false }
+            client.download(release.fileUrl, apk, { showProgress(release, it) }) { false }
             ensureActive()
             val checksum = client.text(release.checksumUrl)
             if (!Checksum.matches(apk, checksum) || !verifier.isValidUpdate(apk)) {

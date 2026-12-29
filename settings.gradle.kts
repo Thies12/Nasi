@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Nasi"
-include(":app", ":link", ":tv")
+include(":app", ":link", ":tv", ":shared", ":desktop")

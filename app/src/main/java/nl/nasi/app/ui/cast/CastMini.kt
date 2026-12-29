@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.cast
 
+import nl.nasi.app.LocalApp
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.ui.theme.Tint
 import androidx.compose.material.icons.Icons
@@ -14,15 +15,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import nl.nasi.app.cast.CastState
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.music.CastSource
 import nl.nasi.app.ui.music.MiniBar
 
 /** Het balkje onderaan zolang er op de tv gespeeld wordt. */
 @Composable
 fun CastMini(state: CastState, tint: Tint, onExpand: () -> Unit) {
-    val cast = LocalContainer.current.cast
-    val music = LocalContainer.current.music
+    val cast = LocalApp.current.cast
+    val music = LocalApp.current.music
     var open by rememberSaveable { mutableStateOf(false) }
     val source = CastSource(state, cast)
     val idle = state.kind == null

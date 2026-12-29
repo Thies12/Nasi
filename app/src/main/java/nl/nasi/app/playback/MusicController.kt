@@ -19,36 +19,18 @@ import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.NasPath
 
-data class MusicState(
-    /** null als er geen muziek klaarstaat. */
-    val current: NasEntry? = null,
-    val title: String = "",
-    val artist: String = "",
-    val isPlaying: Boolean = false,
-    /** Wil afspelen, ook als het volgende nummer nog geladen wordt. */
-    val wantsPlay: Boolean = false,
-    val shuffle: Boolean = false,
-    val repeatMode: Int = Player.REPEAT_MODE_OFF,
-    val queue: List<NasEntry> = emptyList(),
-    val index: Int = 0,
-    /** De echte buren in de wachtrij, ook met shuffle; null als er geen is. */
-    val previousIndex: Int? = null,
-    val nextIndex: Int? = null,
-    val error: String? = null,
-)
-
 /** De bediening van [PlaybackService] vanuit de app. Alleen op de main thread gebruiken. */
-class MusicController(context: Context) {
+class MusicController(context: Context) : MusicPlayer {
     private val app = context.applicationContext
     private var controller: MediaController? = null
     private var connecting = false
     private val waiting = mutableListOf<(MediaController) -> Unit>()
 
     private val current = MutableStateFlow(MusicState())
-    val state: StateFlow<MusicState> = current.asStateFlow()
+    override val state: StateFlow<MusicState> = current.asStateFlow()
 
-    val position: Long get() = controller?.currentPosition ?: 0L
-    val duration: Long get() = controller?.duration?.coerceAtLeast(0) ?: 0L
+    override val position: Long get() = controller?.currentPosition ?: 0L
+    override val duration: Long get() = controller?.duration?.coerceAtLeast(0) ?: 0L
 
     private fun withController(action: (MediaController) -> Unit) {
         controller?.let { return action(it) }
@@ -102,7 +84,7 @@ class MusicController(context: Context) {
         it.prepare()
     }
 
-    fun togglePlay() = withController {
+    override fun togglePlay() = withController {
         if (it.isPlaying) {
             it.pause()
         } else {
@@ -117,10 +99,10 @@ class MusicController(context: Context) {
         controller?.pause()
     }
 
-    fun next() = withController { it.seekToNext() }
-    fun previous() = withController { it.seekToPrevious() }
-    fun seekTo(position: Long) = withController { it.seekTo(position) }
-    fun playAt(index: Int) = withController {
+    override fun next() = withController { it.seekToNext() }
+    override fun previous() = withController { it.seekToPrevious() }
+    override fun seekTo(position: Long) = withController { it.seekTo(position) }
+    override fun playAt(index: Int) = withController {
         it.seekTo(index, 0)
         it.prepare()
         it.play()
@@ -132,9 +114,9 @@ class MusicController(context: Context) {
         it.pause()
     }
 
-    fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    override fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
-    fun nextRepeatMode() = withController {
+    override fun nextRepeatMode() = withController {
         it.repeatMode = when (it.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
@@ -143,7 +125,7 @@ class MusicController(context: Context) {
     }
 
     /** Stopt en leegt de wachtrij (bij uitloggen). */
-    fun stop() = withController {
+    override fun stop() = withController {
         it.stop()
         it.clearMediaItems()
     }

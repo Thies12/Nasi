@@ -34,7 +34,7 @@ class UpdateTest {
         val release = ReleaseParser.parse(json("v1.2.3"))!!
         assertEquals(AppVersion(1, 2, 3), release.version)
         assertEquals("Nieuw: alles", release.notes)
-        assertEquals("https://example.invalid/a.apk", release.apkUrl)
+        assertEquals("https://example.invalid/a.apk", release.fileUrl)
         assertEquals("https://example.invalid/a.sha256", release.checksumUrl)
         assertEquals(10L, release.size)
     }

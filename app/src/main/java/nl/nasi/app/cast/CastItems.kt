@@ -9,7 +9,6 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import nl.nasi.app.R
 import nl.nasi.app.data.library.TrackTags
 import nl.nasi.app.data.library.trackOf
 import nl.nasi.app.data.media.NasMediaDataSource
@@ -21,6 +20,9 @@ import nl.nasi.app.ui.theme.Tint
 import nl.nasi.app.ui.theme.tintFor
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+
+/** Waar de letters van de gedeelde module in de app staan. */
+private const val FONTS = "composeResources/nl.nasi.app.res/font"
 
 private const val TAG_BUDGET_MS = 4_000L
 private const val MAX_PHOTO_BYTES = 80L * 1024 * 1024
@@ -118,8 +120,8 @@ class CastItems(
         val text = CaseText(
             tags.artist ?: track.artist ?: title,
             tags.album ?: track.album ?: title,
-            Typeface.create(app.resources.getFont(R.font.fraunces), Typeface.BOLD),
-            app.resources.getFont(R.font.dm_sans),
+            Typeface.create(Typeface.createFromAsset(app.assets, "$FONTS/fraunces.ttf"), Typeface.BOLD),
+            Typeface.createFromAsset(app.assets, "$FONTS/dm_sans.ttf"),
         )
         val cover = picture?.let { runCatching { decodeCover(it) }.getOrNull() }
         return try {

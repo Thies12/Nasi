@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.backup
 
+import nl.nasi.app.LocalApp
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -39,12 +40,11 @@ import nl.nasi.app.data.backup.GalleryAccess
 import nl.nasi.app.data.backup.ManualBackup
 import nl.nasi.app.data.backup.backupPermissions
 import nl.nasi.app.data.backup.galleryAccess
-import nl.nasi.app.ui.common.LocalContainer
 
 /** Aanzetten legt eerst uit wat er gebeurt en vraagt dan de rechten. */
 @Composable
 internal fun EnableSwitch(enabled: Boolean, locked: Boolean, onAccessChanged: () -> Unit) {
-    val backup = LocalContainer.current.backup
+    val backup = LocalApp.current.backup
     val context = LocalContext.current
     var explaining by rememberSaveable { mutableStateOf(false) }
     var refused by rememberSaveable { mutableStateOf(false) }
@@ -113,7 +113,7 @@ internal fun NoAccessPanel() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TimeRow(settings: BackupSettings, locked: Boolean) {
-    val backup = LocalContainer.current.backup
+    val backup = LocalApp.current.backup
     var choosing by rememberSaveable { mutableStateOf(false) }
     Panel(quietTint, onClick = if (locked) null else ({ choosing = true })) {
         Text("Tijd", style = MaterialTheme.typography.titleLarge)
@@ -152,7 +152,7 @@ internal fun nowLabel(on: Boolean, locked: Boolean, progress: BackupProgress?, m
 
 @Composable
 internal fun NowButton(on: Boolean, locked: Boolean, progress: BackupProgress?) {
-    val backup = LocalContainer.current.backup
+    val backup = LocalApp.current.backup
     val manual by backup.manual.collectAsStateWithLifecycle()
     val label = nowLabel(on, locked, progress, manual)
     Button(

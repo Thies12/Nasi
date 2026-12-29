@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.music
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.ui.cast.CastButton
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.theme.Tint
@@ -28,7 +28,7 @@ import nl.nasi.app.ui.theme.tintFor
 /** De grote speler, voor muziek op de telefoon en op de tv. */
 @Composable
 fun NowPlayingScreen(onRest: (Boolean) -> Unit) {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val actions = LocalActions.current
     val state by container.music.state.collectAsStateWithLifecycle()
     val casting by container.cast.state.collectAsStateWithLifecycle()

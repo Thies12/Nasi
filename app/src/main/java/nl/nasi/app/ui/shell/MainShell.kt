@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.shell
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.drawWithContent
@@ -56,7 +57,6 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.LocalRackCount
 import nl.nasi.app.ui.theme.tintFor
 import nl.nasi.app.ui.panel.SidePanel
@@ -67,7 +67,7 @@ private val PANEL_WIDTH = 300.dp
 /** Paneel links, het scherm rechts en onderaan de minispeler. */
 @Composable
 fun MainShell() {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val navigation = rememberNavController()
     val tree = viewModel { TreeViewModel(container, createSavedStateHandle()) }
     val shell = viewModel { ShellViewModel(container) }

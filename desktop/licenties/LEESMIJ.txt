@@ -1,0 +1,17 @@
+Nasi voor Windows speelt muziek en video met libmpv (libmpv-2.dll), een los onderdeel dat niet van Nasi is.
+
+libmpv
+  Versie:  uitgave 2026-12-29-79b6025643 van zhongfly/mpv-winbuild, de LGPL-versie (gebouwd met -Dgpl=false).
+  Licentie: GNU LGPL, versie 2.1 of later (mpv); met FFmpeg samen geldt LGPL versie 3 of later.
+  Bron van mpv:    https://github.com/mpv-player/mpv/tree/79b6025643
+  Bron van FFmpeg: https://github.com/FFmpeg/FFmpeg
+  Bouwrecept en de gebruikte versies van alle onderdelen:
+    https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-12-29-79b6025643
+    https://github.com/shinchiro/mpv-winbuild-cmake
+  In libmpv zitten ook andere onderdelen met vrije licenties, onder meer libass (ISC), dav1d (BSD),
+  FreeType (FTL), HarfBuzz (MIT), FriBidi (LGPL), libplacebo (LGPL), zlib en LuaJIT (MIT).
+
+Je mag libmpv-2.dll vervangen door een eigen versie: het is een los bestand in de map app\resources.
+
+De teksten van de licenties staan in deze map: LGPL-2.1.txt, LGPL-3.0.txt en GPL-3.0.txt (waar LGPL 3
+naar verwijst). Nasi zelf gebruikt geen GPL-onderdelen.

@@ -26,8 +26,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 9
-        versionName = findProperty("nasi.versionName") as String? ?: "1.4.2"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 10
+        versionName = findProperty("nasi.versionName") as String? ?: "1.5.0"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
         // Chromecast staat aan; met -Pnasi.cast=false bouw je zonder.
         buildConfigField("boolean", "READ_ONLY", "false")
@@ -95,6 +95,9 @@ android {
         }
     }
 
+    // De nep-NAS voor de integratietests staat bij de gedeelde module.
+    sourceSets.getByName("test").java.srcDir("../shared/src/testSupport/kotlin")
+
     testOptions {
         unitTests.all {
             // De integratietests hangen van de testserver af: altijd opnieuw draaien.
@@ -119,6 +122,7 @@ kotlin {
 
 dependencies {
     implementation(project(":link"))
+    implementation(project(":shared"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)

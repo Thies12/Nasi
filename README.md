@@ -1,7 +1,7 @@
 # Nasi
 
-Android-app (telefoon en tablet, Android 10 of nieuwer) om bestanden op een NAS met SMB te bekijken,
-te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
+App voor Android (telefoon en tablet, Android 10 of nieuwer) en Windows (10 en 11, 64 bits) om bestanden op
+een NAS met SMB te bekijken, te uploaden en te downloaden. Iedereen logt in met zijn eigen account op de NAS.
 
 ## Wat de app doet
 
@@ -59,7 +59,50 @@ kan in Instellingen op de telefoon. Koppel thuis, op een netwerk dat je vertrouw
 
 Zelf bouwen: `./gradlew :tv:assembleRelease`.
 
-## Installeren
+## Windows
+
+Dezelfde schermen als op de telefoon, in een venster: muziek met de cd-speler en een wachtrij die naadloos
+doorspeelt, video's met eigen bediening (spatie, pijltjes, F voor volledig scherm, Esc), ondertiteling en
+geluidssporen, "Verder kijken" en volgende aflevering, miniaturen van video's en hoezen, uploaden met een
+knop of door bestanden op een map te slepen, en de mediatoetsen van het toetsenbord. Casten, de fotoback-up
+en meldingen zijn er niet. Documenten openen in het programma van Windows; programma's en scripts van de NAS
+start Nasi nooit.
+
+### Installeren
+
+1. Download `Nasi-Windows-x.y.z.exe` van de releases op GitHub.
+2. Start het bestand. Er is geen beheerder nodig: Nasi komt in je eigen account te staan, met een snelkoppeling
+   in Start en desgewenst op het bureaublad.
+
+Windows SmartScreen waarschuwt waarschijnlijk met "Uw pc is beschermd". Dat komt doordat het bestand niet met
+een betaald certificaat ondertekend is; Windows kent de maker dus niet. Het zegt niets over wat erin zit, maar
+het betekent ook dat Windows niets voor je controleert: download alleen van deze releases en vergelijk zo nodig
+de controlesom (`certutil -hashfile Nasi-Windows-x.y.z.exe SHA256`). Daarna kies je "Meer informatie" en
+"Toch uitvoeren".
+
+Verwijderen gaat via Instellingen > Apps in Windows. Je instellingen en het versleutelde wachtwoord staan in
+`%LOCALAPPDATA%\Nasi` en blijven daar; kies eerst in Nasi "Uitloggen" als die ook weg moeten. Op de NAS
+verandert niets.
+
+### Zelf bouwen
+
+    ./gradlew :desktop:fetchMpv          # eenmalig: haalt libmpv op en controleert de sha256
+    ./gradlew :desktop:run               # een testversie: schrijft alleen naar de test-NAS
+    ./gradlew :desktop:windowsInstaller -Pnasi.release=true
+
+Het installatiebestand en de `.sha256` komen in `desktop/build/installer`. `fetchMpv` zet libmpv in
+`../windows-onderdelen/mpv/uitgepakt`; een andere map kies je met `-Pnasi.mpv=<map>`. Zonder libmpv bouwt
+de app ook, maar speelt hij zelf niets af (`windowsInstaller` weigert dan).
+
+### libmpv en licenties
+
+Afspelen doet [libmpv](https://mpv.io), de LGPL-bouw (`-Dgpl=false`) van
+[zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), vastgezet op uitgave
+`2026-12-29-79b6025643`. Het is een los bestand dat je mag vervangen. De licentieteksten en bronverwijzingen
+staan in `desktop/licenties`, in de geïnstalleerde app en onder Instellingen > Over Nasi. De koppeling met
+libmpv is eigen code; er zit geen GPL-code in Nasi.
+
+## Installeren op Android
 
 1. Download `Nasi-x.y.z.apk` van de releases op GitHub.
 2. Open het bestand op het apparaat en sta installeren uit deze bron toe.
@@ -79,10 +122,16 @@ ondertekening gelijk is aan die van de geïnstalleerde app. Android kan om een b
 
 ### Een uitgave maken
 
-1. Verhoog `versionCode` en `versionName` in `app/build.gradle.kts`.
+1. Verhoog `versionCode` en `versionName` in `app/build.gradle.kts`, en `appVersion` in
+   `desktop/build.gradle.kts`.
 2. `./gradlew assembleRelease` (met een eigen sleutel, zie hieronder).
 3. Maak een release met tag `v1.2.3` en voeg `Nasi-1.2.3.apk` en `Nasi-1.2.3.apk.sha256` toe
    (`sha256sum Nasi-1.2.3.apk > Nasi-1.2.3.apk.sha256`).
+4. Voor Windows komen daar `Nasi-Windows-1.2.3.exe` en `Nasi-Windows-1.2.3.exe.sha256` bij (uit
+   `desktop/build/installer`).
+
+Zet de APK altijd in elke uitgave: de telefoon kijkt alleen naar de laatste. Een uitgave zonder
+Windows-bestanden wordt op Windows niet aangeboden.
 
 Gebruik altijd dezelfde sleutel; met een andere sleutel weigert de app de update.
 
@@ -90,7 +139,10 @@ Gebruik altijd dezelfde sleutel; met een andere sleutel weigert de app de update
 
 Nodig: JDK 21 en de Android SDK (platform 36).
 
-    ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+    ./gradlew :link:test :tv:testDebugUnitTest :app:testDebugUnitTest :shared:testDebugUnitTest :shared:desktopTest :desktop:test lintDebug assembleDebug assembleRelease
+
+De code: `shared` (schermen en toegang tot de NAS, voor allebei), `app` (Android), `desktop` (Windows),
+`tv` en `link`.
 
 Ondertekenen: zet `keystore.properties` in de hoofdmap van het project (staat in `.gitignore`) met
 `storeFile`, `storePassword`, `keyAlias` en `keyPassword`. Bewaar de sleutel zelf buiten het project
@@ -120,8 +172,8 @@ Updates testen kan met een eigen nepserver in een debugversie:
 
 ## Bekende beperkingen
 
-- Welke formaten spelen hangt af van het apparaat (bijvoorbeeld sommige AVI- of HEVC-video's).
-- Losse ondertitelbestanden worden niet geladen; sporen in het videobestand zelf wel.
+- Op Android hangt van het apparaat af welke formaten spelen (bijvoorbeeld sommige AVI- of HEVC-video's).
+- Op Android worden losse ondertitelbestanden niet geladen; sporen in het videobestand zelf wel.
 - Het overzicht zoekt tot 10 mappen diep, 5000 mappen, 30.000 foto's, video's en nummers en 10.000 andere
   bestanden. Het leest alleen mapinhoud; de mappen zelf werken altijd direct, ook buiten het overzicht.
 - Bij een volgende ronde worden mappen zonder submappen overgeslagen als hun datum gelijk is. Een bestand

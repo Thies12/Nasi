@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.backup
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
@@ -13,13 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.shell.Routes
 
 /** De rij bovenaan in Instellingen. */
 @Composable
 fun BackupSettingsRow() {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val actions = LocalActions.current
     val data by container.backup.data.collectAsStateWithLifecycle()
     val account by container.account.collectAsStateWithLifecycle()
@@ -42,9 +42,9 @@ fun BackupSettingsRow() {
 
 /** Valt op, en staat er alleen als er iets te bekijken is. */
 @Composable
-fun BackupReviewCard() {
+fun PhoneBackupReviewCard() {
     val actions = LocalActions.current
-    val data by LocalContainer.current.backup.data.collectAsStateWithLifecycle()
+    val data by LocalApp.current.backup.data.collectAsStateWithLifecycle()
     val asking = data.asked().size
     if (asking == 0) return
     Panel(askTint, onClick = { actions.openPage(Routes.BACKUP_REVIEW) }) {

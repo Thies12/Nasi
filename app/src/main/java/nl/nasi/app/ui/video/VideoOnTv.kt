@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.video
 
+import nl.nasi.app.LocalApp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
@@ -17,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import nl.nasi.app.cast.CastState
 import nl.nasi.app.ui.cast.CastButton
 import nl.nasi.app.ui.cast.castTint
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.music.CastSource
 import nl.nasi.app.ui.music.PlayerPage
 import nl.nasi.app.ui.music.TV_RATIO
@@ -28,7 +28,7 @@ import nl.nasi.app.ui.open.OpenTopBar
 /** De video speelt op de tv: dezelfde speler, met een beeld uit de film in een tv. */
 @Composable
 fun VideoOnTv(state: CastState, onBack: () -> Unit) {
-    val cast = LocalContainer.current.cast
+    val cast = LocalApp.current.cast
     val tint = castTint(state)
     PlayerPage(
         CastSource(state, cast),

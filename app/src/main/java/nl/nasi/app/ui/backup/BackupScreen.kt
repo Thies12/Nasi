@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.backup
 
+import nl.nasi.app.LocalApp
 import nl.nasi.app.ui.common.isWide
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -30,14 +31,13 @@ import nl.nasi.app.data.backup.GalleryAccess
 import nl.nasi.app.data.backup.galleryAccess
 import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.shell.Routes
 import nl.nasi.app.ui.theme.gridPaper
 
 @Composable
 fun BackupScreen() {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val actions = LocalActions.current
     val context = LocalContext.current
     val data by container.backup.data.collectAsStateWithLifecycle()
@@ -109,7 +109,7 @@ private fun Rows(modifier: Modifier, content: LazyListScope.() -> Unit) {
 /** Korte berichten van de back-up onderin het scherm. */
 @Composable
 internal fun BackupNotice(snackbar: SnackbarHostState) {
-    val backup = LocalContainer.current.backup
+    val backup = LocalApp.current.backup
     val notice by backup.notice.collectAsStateWithLifecycle()
     LaunchedEffect(notice) {
         notice?.let {

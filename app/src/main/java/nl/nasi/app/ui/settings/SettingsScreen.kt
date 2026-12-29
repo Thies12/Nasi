@@ -1,5 +1,6 @@
 package nl.nasi.app.ui.settings
 
+import nl.nasi.app.LocalApp
 import nl.nasi.app.ui.common.formatSize
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -56,7 +57,6 @@ import nl.nasi.app.BuildConfig
 import nl.nasi.app.data.update.UpdateState
 import nl.nasi.app.ui.backup.BackupSettingsRow
 import nl.nasi.app.ui.common.LocalActions
-import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.common.formatDate
 import nl.nasi.app.ui.theme.ThemeMode
@@ -147,7 +147,7 @@ private fun Row(
 /** Licht, donker of zoals de telefoon. */
 @Composable
 private fun ThemeRows() {
-    val prefs = LocalContainer.current.uiPrefs
+    val prefs = LocalApp.current.uiPrefs
     val chosen by prefs.themeMode.collectAsStateWithLifecycle()
     Text("Uiterlijk", Modifier.padding(start = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleLarge)
     Column(Modifier.selectableGroup()) {
@@ -163,7 +163,7 @@ private fun ThemeRows() {
 
 @Composable
 private fun AccountRows() {
-    val account by LocalContainer.current.account.collectAsStateWithLifecycle()
+    val account by LocalApp.current.account.collectAsStateWithLifecycle()
     val current = account ?: return
     val address = if (current.port == 445) current.host else "${current.host}:${current.port}"
     val actions = LocalActions.current
@@ -172,7 +172,7 @@ private fun AccountRows() {
 
 @Composable
 private fun StorageRows() {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val index by container.mediaIndex.index.collectAsStateWithLifecycle()
     val scanning by container.mediaIndex.progress.collectAsStateWithLifecycle()
     val error by container.mediaIndex.error.collectAsStateWithLifecycle()
@@ -212,7 +212,7 @@ private fun StorageRows() {
 
 @Composable
 private fun UpdateRows() {
-    val updates = LocalContainer.current.updates
+    val updates = LocalApp.current.updates
     val automatic by updates.automatic.collectAsStateWithLifecycle()
     val state by updates.state.collectAsStateWithLifecycle()
     val status = when (val now = state) {
@@ -234,7 +234,7 @@ private fun UpdateRows() {
 /** Alleen als er een Nasi TV gekoppeld is. */
 @Composable
 private fun PairedTvRow() {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     val count by container.tvPairings.count.collectAsStateWithLifecycle()
     if (count == 0) return
     Row(
@@ -247,7 +247,7 @@ private fun PairedTvRow() {
 
 @Composable
 private fun SignOutRow() {
-    val container = LocalContainer.current
+    val container = LocalApp.current
     var asking by rememberSaveable { mutableStateOf(false) }
     Row(Icons.AutoMirrored.Rounded.Logout, "Uitloggen", "Wist je gegevens van dit apparaat") { asking = true }
     if (!asking) return
