@@ -38,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.formatTime
 import nl.nasi.app.ui.open.motionOn
 import nl.nasi.app.ui.theme.Tint
@@ -45,6 +46,12 @@ import nl.nasi.app.ui.theme.Tint
 private const val POLL_MS = 500L
 private const val HOLD_MS = 1_500L
 private const val HOLD_TV_MS = 4_000L
+
+private fun placeLabel(tv: TvInfo?): String = when {
+    tv == null -> "Plek in het nummer"
+    tv.speaker -> "Plek op de speaker"
+    else -> "Plek op de tv"
+}
 
 /** De tijdbalk met de tijden eronder. De plek wordt alleen bij het tekenen gelezen. */
 @Composable
@@ -56,13 +63,15 @@ fun SeekBar(source: PlayerSource, tint: Tint) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     val motion = motionOn()
     val owner = LocalLifecycleOwner.current
+    val tags = LocalContainer.current.tags.tags
     LaunchedEffect(clock, source.isPlaying, motion, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var polled = 0L
             while (true) {
                 val now = SystemClock.elapsedRealtime()
                 if (now - polled >= POLL_MS) {
-                    clock.poll(latest.position, latest.duration, latest.isPlaying, now)
+                    val length = knownDuration(latest.duration, latest.cover, tags.value)
+                    clock.poll(latest.position, length, latest.isPlaying, now)
                     duration = clock.duration
                     polled = now
                 }
@@ -78,7 +87,7 @@ fun SeekBar(source: PlayerSource, tint: Tint) {
         latest.seekTo(to)
     }
     Column(Modifier.fillMaxWidth()) {
-        Track(shown, duration, tint, if (source.tv != null) "Plek op de tv" else "Plek in het nummer", { dragged = it }, seek)
+        Track(shown, duration, tint, placeLabel(source.tv), { dragged = it }, seek)
         Times(shown, duration, tint)
     }
 }
@@ -91,7 +100,7 @@ private fun Times(shown: () -> Long, duration: Long, tint: Tint) {
     val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(formatTime(second * 1000), color = tint.on, style = style)
-        Text(formatTime(duration), color = tint.on, style = style)
+        Text(endLabel(duration), color = tint.on, style = style)
     }
 }
 
@@ -111,6 +120,8 @@ private fun Track(
     val seek by rememberUpdatedState(onSeek)
     val moved by rememberUpdatedState(onDrag)
     val latest by rememberUpdatedState(shown)
+    // Zonder duur valt er niet te spoelen.
+    val known by rememberUpdatedState(duration > 0)
     val second by remember { derivedStateOf { latest() / 1000 } }
     // Hier gelezen, zodat schermlezers de nieuwe plek horen.
     val now = second * 1000f
@@ -123,6 +134,7 @@ private fun Track(
                     fun at(x: Float): Long = ((x / size.width).coerceIn(0f, 1f) * end).toLong()
                     val down = awaitFirstDown()
                     down.consume()
+                    if (!known) return@awaitEachGesture
                     var chosen = at(down.position.x)
                     pressed = true
                     moved(chosen)
@@ -141,12 +153,12 @@ private fun Track(
                 val last = end.toFloat()
                 progressBarRangeInfo = ProgressBarRangeInfo(now.coerceIn(0f, last), 0f..last)
                 setProgress {
-                    seek(it.toLong().coerceIn(0L, end))
-                    true
+                    if (known) seek(it.toLong().coerceIn(0L, end))
+                    known
                 }
             },
     ) {
-        val fraction = (shown().toFloat() / end).coerceIn(0f, 1f)
+        val fraction = progressOf(shown(), duration)
         val high = 6.dp.toPx()
         val top = Offset(0f, (size.height - high) / 2)
         val round = CornerRadius(high / 2)

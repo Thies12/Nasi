@@ -12,8 +12,8 @@ private const val SKIP_MS = 10_000L
 /** Shuffle en herhalen; alleen bij muziek op de telefoon. */
 data class PlayModes(val shuffle: Boolean, val repeatMode: Int, val toggleShuffle: () -> Unit, val nextRepeat: () -> Unit)
 
-/** De tv waarop het speelt. */
-data class TvInfo(val deviceName: String, val volume: Float, val setVolume: (Float) -> Unit)
+/** De tv of speaker waarop het speelt. */
+data class TvInfo(val deviceName: String, val volume: Float, val speaker: Boolean, val setVolume: (Float) -> Unit)
 
 /** Wat de speler nodig heeft, of het nu op de telefoon of op de tv speelt. */
 interface PlayerSource {
@@ -81,7 +81,7 @@ class CastSource(private val state: CastState, private val cast: CastManager) : 
     override val nextIndex get() = (state.index + 1).takeIf { it in queue.indices }
     override val position get() = cast.position
     override val duration get() = cast.duration
-    override val tv get() = state.deviceName?.let { TvInfo(it, state.volume, cast::setVolume) }
+    override val tv get() = state.deviceName?.let { TvInfo(it, state.volume, state.audioOnly, cast::setVolume) }
     override val skips get() = state.kind == FileKind.VIDEO
     override val playable get() = state.kind == FileKind.VIDEO || state.kind == FileKind.AUDIO
 

@@ -14,13 +14,13 @@ import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.shell.OvalSwitch
 import nl.nasi.app.ui.shell.SwitchHalf
 
-/** Schakelaar tussen mappen en cd's of videobanden. Bestanden heeft er geen. */
+/** Schakelaar tussen mappen en cd's of videobanden. Foto's en Bestanden hebben er geen. */
 @Composable
 fun ViewSwitch(kind: HomeKind, modifier: Modifier = Modifier) {
     val cases = when (kind) {
         HomeKind.MUSIC -> SwitchHalf("Cd's", Icons.Rounded.Album)
         HomeKind.FILM -> SwitchHalf("Banden", Icons.Rounded.VideoLibrary)
-        HomeKind.FILES -> return
+        HomeKind.PHOTOS, HomeKind.FILES -> return
     }
     val prefs = LocalContainer.current.uiPrefs
     val shown by prefs.caseViews.collectAsStateWithLifecycle()

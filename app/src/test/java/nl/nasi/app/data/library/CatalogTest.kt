@@ -58,7 +58,7 @@ class CatalogTest {
     @Test fun sortsVideosIntoFilmsSeriesAndOwnRecordings() {
         val catalog = catalog(
             "Films/Stille.haven.mp4",
-            "Downloads/De.Tocht.2011.720p.mp4",
+            "Films/De.Tocht.2011.720p.mp4",
             "Series/Buren/Seizoen 1/02 Feest.mp4",
             "Series/Buren/Seizoen 1/01 Start.mp4",
             "Video's/VID_20240312_101500.mp4",
@@ -67,8 +67,7 @@ class CatalogTest {
         )
         assertEquals(listOf("Stille haven", "De Tocht"), catalog.films.map { it.title })
         assertEquals(listOf(1, 2), catalog.series.single().episodes.map { it.number })
-        assertEquals(1, catalog.homeVideos.size)
-        assertEquals(listOf("Opa vertelt"), catalog.otherVideos.map { it.title })
+        assertEquals(listOf("VID_20240312_101500", "Opa vertelt"), catalog.homeVideos.map { it.title })
         assertEquals(1, catalog.documents.size)
     }
 

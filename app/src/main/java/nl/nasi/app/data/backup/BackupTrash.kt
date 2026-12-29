@@ -7,34 +7,71 @@ import nl.nasi.app.data.nas.NasPath
 const val TRASH_DAYS = 30
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
+/** Zoveel telt één stap hooguit mee, zodat een klok die vooruit springt niets te vroeg weggooit. */
+private const val MAX_STEP_MS = 2 * DAY_MS
+
+/** De tijd sinds de vorige keer kijken die meetelt. */
+private fun step(record: BackupRecord, now: Long): Long =
+    if (record.checkedAt == 0L) 0L else (now - record.checkedAt).coerceIn(0L, MAX_STEP_MS)
+
+/** De wachttijd bijgewerkt tot [now]. */
+internal fun ticked(record: BackupRecord, now: Long): BackupRecord =
+    record.copy(waited = record.waited + step(record, now), checkedAt = now)
+
+/** Hoe lang de foto zeker in de prullenbak zit: volgens de klok én volgens wat Nasi zelf zag verstrijken. */
+private fun surely(record: BackupRecord, now: Long): Long =
+    minOf(now - record.trashedAt, record.waited + step(record, now))
+
+/** Mag hij echt weg. */
+internal fun isExpired(record: BackupRecord, now: Long): Boolean = surely(record, now) >= TRASH_DAYS * DAY_MS
+
 /** Hoeveel dagen een foto nog terug te halen is. */
 fun daysLeft(record: BackupRecord, now: Long = System.currentTimeMillis()): Int =
-    (TRASH_DAYS - (now - record.trashedAt) / DAY_MS).toInt().coerceAtLeast(0)
+    (TRASH_DAYS - surely(record, now) / DAY_MS).toInt().coerceIn(0, TRASH_DAYS)
 
 /** Naar de prullenbak, terugzetten en na 30 dagen echt weg. Blokkeert; nooit twee tegelijk. */
 internal class BackupTrash {
 
-    /** Geeft per mislukte foto de uitleg. */
+    /** Alleen wat op dit moment nog gevraagd wordt gaat weg. Geeft per mislukte foto de uitleg. */
     @Synchronized
     fun moveToTrash(client: NasClient, store: BackupStore, records: List<BackupRecord>): Map<BackupRecord, String> =
-        each(records.filter { it.status == BackupStatus.ASK }) { record ->
+        each(records) { chosen ->
+            val record = store.data.value.asked().firstOrNull { it.nasPath == chosen.nasPath } ?: return@each
             val target = trashPlace(record.nasPath)
             val place = move(client, record, target)
             // Al weg van de NAS: dan hoeft er niets meer gevraagd te worden.
             if (place == null) {
                 store.remove(record)
             } else {
-                store.replace(
-                    record,
-                    record.copy(
-                        status = BackupStatus.TRASHED,
-                        nasPath = place,
-                        originalPath = record.nasPath,
-                        trashedAt = System.currentTimeMillis(),
-                    ),
-                )
+                val now = System.currentTimeMillis()
+                store.update { data ->
+                    data.changing(setOf(record.nasPath)) {
+                        it.copy(
+                            status = BackupStatus.TRASHED,
+                            nasPath = place,
+                            originalPath = record.nasPath,
+                            trashedAt = now,
+                            waited = 0,
+                            checkedAt = now,
+                        )
+                    }
+                }
             }
         }
+
+    /**
+     * Haalt vragen weg over foto's die al niet meer op de NAS staan. Hier, zodat het nooit tegelijk met
+     * verplaatsen gebeurt. Lukt het kijken niet, dan verandert er niets.
+     */
+    @Synchronized
+    fun dropMissing(client: NasClient, store: BackupStore) {
+        val missing = try {
+            missingAsked(store.data.value.records, client::list) { client.stat(it) }
+        } catch (error: NasException) {
+            return
+        }
+        store.update { it.dropping(missing) }
+    }
 
     /** Terug op de oude plek; er wordt niet opnieuw naar gevraagd. */
     @Synchronized
@@ -42,17 +79,27 @@ internal class BackupTrash {
         each(records.filter { it.status == BackupStatus.TRASHED }) { record ->
             val place = move(client, record, checkNotNull(record.originalPath))
                 ?: throw NasException(NasException.Reason.NOT_FOUND)
-            store.replace(
-                record,
-                record.copy(status = BackupStatus.KEEP, nasPath = place, originalPath = null, trashedAt = 0),
-            )
+            store.update { data ->
+                data.changing(setOf(record.nasPath)) {
+                    it.copy(
+                        status = BackupStatus.KEEP,
+                        nasPath = place,
+                        originalPath = null,
+                        trashedAt = 0,
+                        waited = 0,
+                        checkedAt = 0,
+                    )
+                }
+            }
         }
 
     /** Alleen wat langer dan 30 dagen in de prullenbak zit. */
     @Synchronized
     fun cleanUp(client: NasClient, store: BackupStore, now: Long = System.currentTimeMillis()) {
-        val expired = store.data.value.withStatus(BackupStatus.TRASHED)
-            .filter { now - it.trashedAt >= TRASH_DAYS * DAY_MS }
+        store.update { data ->
+            data.copy(records = data.records.map { if (it.status == BackupStatus.TRASHED) ticked(it, now) else it })
+        }
+        val expired = store.data.value.withStatus(BackupStatus.TRASHED).filter { isExpired(it, now) }
         each(expired) { record ->
             try {
                 client.deleteTrashed(record.nasPath, record.nasSize)

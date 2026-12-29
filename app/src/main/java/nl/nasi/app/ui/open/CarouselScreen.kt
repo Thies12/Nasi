@@ -60,6 +60,7 @@ import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.formatDate
 import nl.nasi.app.ui.common.formatSize
 import nl.nasi.app.ui.home.HomeKind
+import nl.nasi.app.ui.home.KindMenuButton
 import nl.nasi.app.ui.shell.Routes
 import nl.nasi.app.ui.theme.Tint
 import nl.nasi.app.ui.theme.tintFor
@@ -68,10 +69,10 @@ private const val LONG_FOLDER = 12
 
 /** Een geopende map: een cd is een lijst met nummers; anders vegen door de bestanden met een grote knop eronder. */
 @Composable
-fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
+fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null, home: Boolean = false) {
     val tint = tintFor(folder)
     val actions = LocalActions.current
-    val contents = folderContents(folder, kind)
+    val contents = folderContents(folder, kind, home)
     val arc = rememberPlayArc()
     BarIcons(tint.on)
     Box(Modifier.fillMaxSize().background(tint.base)) {
@@ -79,7 +80,9 @@ fun CarouselScreen(folder: NasPath, kind: HomeKind, start: NasPath? = null) {
             // Bij een cd staan artiest en album al groot in de kop.
             val album = contents.files?.isNotEmpty() == true && contents.files.all { it.kind == FileKind.AUDIO }
             OpenTopBar(if (album) "" else contents.title, tint.on, actions::back) {
-                CastButton(tint = tint.on)
+                // Een speaker alleen waar muziek staat.
+                CastButton(tint = tint.on, speakers = contents.files.orEmpty().any { it.kind == FileKind.AUDIO })
+                if (kind == HomeKind.FILM && !folder.isRoot) KindMenuButton(folder, tint.on)
                 IconButton(onClick = { actions.openPage(Routes.folder(folder)) }) {
                     Icon(Icons.AutoMirrored.Rounded.List, "Als lijst", tint = tint.on)
                 }

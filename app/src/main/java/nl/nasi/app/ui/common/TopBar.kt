@@ -30,6 +30,7 @@ fun NasiTopBar(
     menu: Boolean = true,
     cast: Boolean = false,
     search: Boolean = true,
+    speakers: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val app = LocalActions.current
@@ -46,7 +47,7 @@ fun NasiTopBar(
             actions = {
                 actions()
                 app.openSearch?.takeIf { menu && search }?.let { IconButton(onClick = it) { Icon(Icons.Rounded.Search, "Zoeken") } }
-                if (cast) CastButton()
+                if (cast) CastButton(speakers = speakers)
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background,

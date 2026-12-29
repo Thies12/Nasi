@@ -38,9 +38,10 @@ data class RackItem(
 /** Alles van één share voor de bak, op volgorde. */
 fun rackItems(catalog: Catalog, share: String, kind: HomeKind): List<RackItem> = when (kind) {
     HomeKind.MUSIC -> discs(catalog, share)
-    HomeKind.FILM -> (films(catalog, share) + seasons(catalog, share) + homeTapes(catalog, share))
+    // Geen thuisvideo's: in de bak zoek je iets om te kijken.
+    HomeKind.FILM -> (films(catalog, share) + seasons(catalog, share))
         .sortedWith(compareBy(NaturalOrder) { it.jump })
-    HomeKind.FILES -> emptyList()
+    HomeKind.PHOTOS, HomeKind.FILES -> emptyList()
 }
 
 /** Waar Afspelen begint: bij een serie de aflevering waar je bent, anders het eerste bestand. */
@@ -95,7 +96,7 @@ internal fun artistOf(tracks: List<Track>): String {
 }
 
 private fun films(catalog: Catalog, share: String): List<RackItem> =
-    (catalog.films + catalog.otherVideos).filter { it.entry.path.share == share }.map { film(it, catalog) }
+    catalog.films.filter { it.entry.path.share == share }.map { film(it, catalog) }
 
 private fun film(video: Video, catalog: Catalog) = RackItem(
     key = "film:${video.entry.path.toUriString()}",
@@ -125,21 +126,3 @@ private fun seasons(catalog: Catalog, share: String): List<RackItem> = catalog.s
         )
     }
 }
-
-/** Eigen video's: één band per map. */
-private fun homeTapes(catalog: Catalog, share: String): List<RackItem> =
-    catalog.homeVideos.map { it.entry }.filter { it.path.share == share }.groupBy { it.path.parent!! }
-        .map { (folder, found) ->
-            val files = found.sortedWith(compareBy(NaturalOrder) { it.name })
-            val title = if (folder.isRoot) "Losse video's" else folder.name
-            RackItem(
-                key = "eigen:${folder.toUriString()}",
-                title = title,
-                subtitle = counted(files.size, "video", "video's"),
-                cover = files.firstNotNullOfOrNull { catalog.posters[it.path] } ?: files.first(),
-                colorPath = folder,
-                files = files,
-                folder = folder,
-                jump = title,
-            )
-        }

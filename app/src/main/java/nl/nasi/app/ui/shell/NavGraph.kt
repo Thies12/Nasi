@@ -23,13 +23,14 @@ import nl.nasi.app.ui.backup.TrashScreen
 import nl.nasi.app.ui.common.Origin
 import nl.nasi.app.ui.folder.FolderScreen
 import nl.nasi.app.ui.library.MusicScreen
-import nl.nasi.app.ui.library.PhotosScreen
 import nl.nasi.app.ui.library.VideosScreen
 import nl.nasi.app.ui.settings.AccountScreen
 import nl.nasi.app.ui.settings.SettingsScreen
 import nl.nasi.app.ui.document.DocumentScreen
 import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.home.HomeScreen
+import nl.nasi.app.ui.gallery.GalleryScreen
+import nl.nasi.app.ui.gallery.PhotoFolderScreen
 import nl.nasi.app.ui.open.CarouselScreen
 import nl.nasi.app.ui.transfers.TransfersScreen
 import nl.nasi.app.ui.video.VideoScreen
@@ -46,17 +47,20 @@ fun NavGraph(navigation: NavHostController, tree: TreeViewModel, modifier: Modif
         popEnterTransition = { fadeIn() },
         popExitTransition = { fadeOut() },
     ) {
-        HomeKind.entries.forEach { kind -> composable(Routes.home(kind)) { HomeScreen(kind) } }
+        HomeKind.entries.forEach { kind ->
+            composable(Routes.home(kind)) { if (kind == HomeKind.PHOTOS) GalleryScreen() else HomeScreen(kind) }
+        }
         composable(
             Routes.CAROUSEL,
-            listOf(optional("start")),
+            listOf(optional("start"), optional("home")),
             enterTransition = { fadeIn() + scaleIn(initialScale = 0.9f) },
         ) { entry ->
-            CarouselScreen(entry.path(), entry.kind(), entry.arguments?.getString("start")?.let(NasPath::parse))
+            val start = entry.arguments?.getString("start")?.let(NasPath::parse)
+            CarouselScreen(entry.path(), entry.kind(), start, entry.arguments?.getString("home") == "true")
         }
         composable(Routes.DOCUMENT) { DocumentScreen(it.path()) }
         composable(Routes.VIDEOS, listOf(optional("chip"))) { VideosScreen(it.chip()) }
-        composable(Routes.PHOTOS, listOf(optional("chip"))) { PhotosScreen(it.chip()) }
+        composable(Routes.PHOTO_FOLDER) { PhotoFolderScreen(it.path()) }
         composable(Routes.MUSIC, listOf(optional("chip"))) { MusicScreen(it.chip()) }
         composable(Routes.SEARCH, listOf(optional("within"))) { entry ->
             SearchScreen(entry.arguments?.getString("within")?.let(NasPath::parse))

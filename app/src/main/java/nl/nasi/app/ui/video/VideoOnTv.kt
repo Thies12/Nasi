@@ -33,7 +33,7 @@ fun VideoOnTv(state: CastState, onBack: () -> Unit) {
     PlayerPage(
         CastSource(state, cast),
         tint,
-        header = { OpenTopBar("Op de tv", tint.on, onBack) { CastButton(tint = tint.on) } },
+        header = { OpenTopBar("Op de tv", tint.on, onBack) { CastButton(tint = tint.on, speakers = false) } },
         onClose = onBack,
         extra = {
             OutlinedButton(

@@ -26,7 +26,8 @@ fun CastMini(state: CastState, tint: Tint, onExpand: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val source = CastSource(state, cast)
     val idle = state.kind == null
-    val subtitle = state.message ?: if (idle) "Kies een nummer, film of foto." else "Speelt op ${state.deviceName}"
+    val hint = if (state.audioOnly) "Kies een nummer." else "Kies een nummer, film of foto."
+    val subtitle = state.message ?: if (idle) hint else "Speelt op ${state.deviceName}"
     val title = if (idle) "Verbonden met ${state.deviceName}" else state.title
     // Muziek krijgt dezelfde grote cd-speler als op de telefoon.
     val songs = state.kind == FileKind.AUDIO
@@ -40,9 +41,11 @@ fun CastMini(state: CastState, tint: Tint, onExpand: () -> Unit) {
         val label = if (songs) "Speler sluiten en muziek stoppen" else "Stoppen met casten"
         IconButton(
             onClick = {
-                // Eerst hier de wachtrij leeg, anders staat de muziek straks op de telefoon klaar.
+                // Eerst hier de wachtrij leeg, anders staat de muziek straks op de telefoon klaar. Een speaker
+                // zet hem bij het verbreken meteen klaar, dus daar andersom.
+                if (state.audioOnly) cast.disconnect()
                 music.stop()
-                cast.disconnect()
+                if (!state.audioOnly) cast.disconnect()
             },
         ) { Icon(Icons.Rounded.Close, label, tint = tint.on) }
     }

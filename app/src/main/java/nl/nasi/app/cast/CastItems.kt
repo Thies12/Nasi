@@ -37,6 +37,8 @@ class CastItems(
     private val server: CastServer,
     /** Nasi TV tekent zelf het doosje: dan de kale hoes, en wat al bekend is hoeft niet gelezen. */
     private val rawCovers: Boolean = false,
+    /** Sonos wil een echte extensie achter elk adres. */
+    private val extensions: Boolean = false,
     private val known: (NasEntry) -> TrackTags? = { null },
 ) {
 
@@ -65,14 +67,16 @@ class CastItems(
         val mimeType = castMimeType(entry.name) ?: "audio/mpeg"
         val album = tags.album ?: trackOf(entry, null).album
         return item(
-            server.add(NasContent(client, entry.path, mimeType)),
+            add(NasContent(client, entry.path, mimeType), entry.name.substringAfterLast('.').lowercase()),
             mimeType,
             tags.title ?: entry.name.substringBeforeLast('.'),
             tags.artist,
-            server.add(cover(entry)).toUri(),
+            add(cover(entry), "jpg").toUri(),
             album,
         )
     }
+
+    private fun add(content: CastContent, extension: String) = server.add(content, extension.takeIf { extensions })
 
     private fun cover(entry: NasEntry): CastContent =
         if (rawCovers) FreshContent("image/jpeg") { checkNotNull(withRetriever(entry.path) { it.embeddedPicture }) }

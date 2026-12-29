@@ -15,6 +15,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import nl.nasi.app.MainActivity
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import nl.nasi.app.NasiApp
 import nl.nasi.app.R
 
@@ -24,10 +29,16 @@ private const val ACTION_TOGGLE = "nl.nasi.app.cast.TOGGLE"
 private const val ACTION_STOP = "nl.nasi.app.cast.STOP"
 private const val MAX_WAKE_MS = 12L * 60 * 60 * 1000
 
-/** Houdt de app, de wifi en de processor wakker zolang de tv bestanden bij de telefoon haalt. */
+/**
+ * Houdt de app, de wifi en de processor wakker zolang de tv bestanden bij de telefoon haalt. Bij een speaker
+ * alleen zolang er muziek speelt.
+ */
 class CastService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    private val scope = MainScope()
+    private var watching = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,10 +54,19 @@ class CastService : Service() {
                 cast.disconnect()
                 stopSelf()
             }
-            else -> lock()
+            else -> follow(cast)
         }
         if (cast.state.value.deviceName == null) stopSelf()
         return START_NOT_STICKY
+    }
+
+    private fun follow(cast: CastManager) {
+        if (watching) return
+        watching = true
+        scope.launch {
+            cast.state.map { !it.audioOnly || it.isPlaying }.distinctUntilChanged()
+                .collect { busy -> if (busy) lock() else unlock() }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -60,17 +80,22 @@ class CastService : Service() {
             .apply { acquire(MAX_WAKE_MS) }
     }
 
-    override fun onDestroy() {
+    private fun unlock() {
         wifiLock?.takeIf { it.isHeld }?.release()
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLock = null
         wakeLock = null
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        unlock()
         super.onDestroy()
     }
 
     private fun notification(device: String?): Notification {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Afspelen op tv", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Casten", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)

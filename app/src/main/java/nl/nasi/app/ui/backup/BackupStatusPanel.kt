@@ -49,6 +49,11 @@ internal fun StatusPanel(data: BackupData, progress: BackupProgress?, locked: Bo
 }
 
 @Composable
+internal fun WarningPanel(text: String) {
+    Panel(askTint) { Text(text, style = MaterialTheme.typography.titleMedium) }
+}
+
+@Composable
 internal fun LockedPanel() {
     Panel(askTint) {
         Text("Deze testversie kijkt alleen", style = MaterialTheme.typography.titleLarge)

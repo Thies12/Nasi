@@ -92,7 +92,7 @@ private fun <T> withRetriever(
         }
     }
 
-private fun thumbsOf(bitmap: Bitmap, large: Boolean): Thumbs {
+internal fun thumbsOf(bitmap: Bitmap, large: Boolean): Thumbs {
     val (width, height) = scaledSize(bitmap.width, bitmap.height, SMALL_THUMB)
     val small = Bitmap.createScaledBitmap(bitmap, width, height, true)
     val result = Thumbs(

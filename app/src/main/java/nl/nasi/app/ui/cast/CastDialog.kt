@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,18 +40,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.R
 import nl.nasi.app.cast.CastState
+import nl.nasi.app.cast.CastTarget
 import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.theme.Retro
 
-/** Vel van onderen: kies een tv, of bedien wat er speelt. */
+/** Vel van onderen: kies een tv of speaker, of bedien wat er speelt. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CastDialog(onDismiss: () -> Unit) {
+fun CastDialog(speakers: Boolean = true, onDismiss: () -> Unit) {
     val cast = LocalContainer.current.cast
     val state by cast.state.collectAsStateWithLifecycle()
     if (!state.connected) {
         DisposableEffect(Unit) {
-            cast.scan(true)
+            cast.scan(true, speakers)
             onDispose { cast.scan(false) }
         }
     }
@@ -69,7 +71,7 @@ fun CastDialog(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                heading(state),
+                heading(state, speakers),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
             )
@@ -85,50 +87,65 @@ fun CastDialog(onDismiss: () -> Unit) {
                 ) { Text("Stoppen met casten") }
             } else {
                 val pairing = state.pairing
-                if (pairing != null) PairingPanel(pairing) else Targets(state)
+                if (pairing != null) PairingPanel(pairing) else Targets(state, speakers)
             }
         }
     }
 }
 
-private fun heading(state: CastState): String = when {
+private fun heading(state: CastState, speakers: Boolean): String = when {
     state.connected && state.kind == null -> "Verbonden met ${state.deviceName}"
     state.connected -> "Speelt op ${state.deviceName}"
     state.connecting != null -> "Verbinden met ${state.connecting}…"
     state.pairing != null -> "Koppelen met Nasi op ${state.pairing.name}"
+    speakers -> "Casten"
     else -> "Afspelen op tv"
 }
 
-/** Een grote gekleurde rij per tv; tijdens het verbinden niet aan te tikken. */
+/** De tv's, en daaronder apart de speakers als dat zin heeft. */
 @Composable
-private fun Targets(state: CastState) {
-    val cast = LocalContainer.current.cast
+private fun Targets(state: CastState, speakers: Boolean) {
     val busy = state.connecting != null
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     else state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    state.targets.forEachIndexed { index, target ->
-        val tint = Retro.tints[index % Retro.tints.size]
-        val shape = RoundedCornerShape(16.dp)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(tint.base)
-                .border(1.dp, Retro.Ink.copy(alpha = 0.4f), shape)
-                .clickable(enabled = !busy, onClickLabel = "Verbinden") { cast.connect(target.id) }
-                .alpha(if (busy) 0.5f else 1f)
-                .heightIn(min = 72.dp)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Een tv met Nasi TV herken je aan de N.
-            if (target.nasi) Image(painterResource(R.drawable.ic_nasi), null, Modifier.size(32.dp))
-            else Icon(Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = tint.on)
-            Text(target.name, Modifier.padding(start = 16.dp), color = tint.on, style = MaterialTheme.typography.titleLarge)
-        }
+    val (audio, screens) = state.targets.partition { it.speaker }
+    screens.forEachIndexed { index, target -> TargetRow(target, index, busy) }
+    if (speakers && audio.isNotEmpty()) {
+        Text(
+            "Speakers (alleen muziek)",
+            Modifier.padding(top = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        audio.forEachIndexed { index, target -> TargetRow(target, screens.size + index, busy) }
     }
-    if (state.targets.isEmpty() && !busy) {
-        Text("Zoeken naar apparaten… Zet de tv aan; telefoon en tv moeten op dezelfde wifi zitten.")
+    if (screens.isEmpty() && (!speakers || audio.isEmpty()) && !busy) {
+        val what = if (speakers) "de tv of speaker" else "de tv"
+        Text("Zoeken naar apparaten… Zet $what aan, op dezelfde wifi als je telefoon.")
         LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+/** Een grote gekleurde rij per apparaat; tijdens het verbinden niet aan te tikken. */
+@Composable
+private fun TargetRow(target: CastTarget, index: Int, busy: Boolean) {
+    val cast = LocalContainer.current.cast
+    val tint = Retro.tints[index % Retro.tints.size]
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tint.base)
+            .border(1.dp, Retro.Ink.copy(alpha = 0.4f), shape)
+            .clickable(enabled = !busy, onClickLabel = "Verbinden") { cast.connect(target.id) }
+            .alpha(if (busy) 0.5f else 1f)
+            .heightIn(min = 72.dp)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Een tv met Nasi TV herken je aan de N.
+        if (target.nasi) Image(painterResource(R.drawable.ic_nasi), null, Modifier.size(32.dp))
+        else Icon(if (target.speaker) Icons.Rounded.Speaker else Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = tint.on)
+        Text(target.name, Modifier.padding(start = 16.dp), color = tint.on, style = MaterialTheme.typography.titleLarge)
     }
 }

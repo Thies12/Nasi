@@ -31,6 +31,12 @@ fun nextRun(now: Long, hour: Int, minute: Int): Long {
     return next.timeInMillis
 }
 
+/** Verder weg dan dit kan de avondronde alleen staan als de klok verzet is. */
+private const val TOO_FAR_MS = 26L * 60 * 60 * 1000
+
+/** [next] is wanneer het wachtende werk aan de beurt is; Long.MAX_VALUE als dat niet bekend is. */
+fun isTooFar(next: Long, now: Long): Boolean = next != Long.MAX_VALUE && next - now > TOO_FAR_MS
+
 /** Waar een handmatige back-up op dit moment op wacht. */
 enum class ManualBackup { IDLE, STARTING, SEARCHING, WAITING_WIFI, RETRY }
 
@@ -56,10 +62,32 @@ internal class BackupScheduler(private val context: Context) {
             .setInitialDelay(nextRun(now, settings.hour, settings.minute) - now, TimeUnit.MILLISECONDS)
             .setConstraints(constraints(sparingBattery = true))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
-            .setInputData(workDataOf(BackupWorker.NIGHTLY to true))
+            .setInputData(
+                workDataOf(
+                    BackupWorker.NIGHTLY to true,
+                    BackupWorker.HOUR to settings.hour,
+                    BackupWorker.MINUTE to settings.minute,
+                ),
+            )
             .build()
         work.enqueueUniqueWork(NIGHTLY, policy, request)
     }
+
+    /** Zorgt dat er een avondronde gepland staat; een die door de klok veel te ver weg staat opnieuw. Blokkeert. */
+    fun keepPlanned(settings: BackupSettings) {
+        val now = System.currentTimeMillis()
+        val lost = infos().any { it.state == WorkInfo.State.ENQUEUED && isTooFar(it.nextScheduleTimeMillis, now) }
+        nightly(settings, if (lost) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
+    }
+
+    /** Na een ronde de volgende erachter; staat er al een te wachten, dan niet nog een. Blokkeert. */
+    fun append(settings: BackupSettings) {
+        if (infos().none { it.state == WorkInfo.State.BLOCKED }) {
+            nightly(settings, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        }
+    }
+
+    private fun infos(): List<WorkInfo> = work.getWorkInfosForUniqueWork(NIGHTLY).get()
 
     /**
      * Is er al wifi ([onWifi]), dan zonder netwerkvoorwaarde: de runner kijkt zelf. Een lopende ronde blijft;

@@ -93,6 +93,15 @@ class MusicController(context: Context) {
         it.play()
     }
 
+    /** Zet een wachtrij klaar op een plek, zonder te gaan spelen. */
+    fun load(songs: List<NasEntry>, start: Int, position: Long) = withController {
+        if (start !in songs.indices) return@withController
+        val from = (start - KEPT_BEFORE).coerceIn(0, maxOf(0, songs.size - MAX_QUEUE))
+        it.pause()
+        it.setMediaItems(songs.drop(from).take(MAX_QUEUE).map(::toItem), start - from, position)
+        it.prepare()
+    }
+
     fun togglePlay() = withController {
         if (it.isPlaying) {
             it.pause()

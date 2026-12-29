@@ -26,8 +26,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 5
-        versionName = findProperty("nasi.versionName") as String? ?: "1.3.1"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 6
+        versionName = findProperty("nasi.versionName") as String? ?: "1.3.2"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
         // Chromecast staat aan; met -Pnasi.cast=false bouw je zonder.
         buildConfigField("boolean", "READ_ONLY", "false")
@@ -36,6 +36,7 @@ android {
         // Alleen testversies vullen deze twee (zie debug); in de uitgave altijd leeg.
         buildConfigField("String", "TV_TEST", "\"\"")
         buildConfigField("String", "TV_SERVE", "\"\"")
+        buildConfigField("String", "SONOS_TEST", "\"\"")
     }
 
     signingConfigs {
@@ -63,6 +64,8 @@ android {
             // Proeven tussen emulator en een tv die niet op hetzelfde netwerk zit (host:poort).
             buildConfigField("String", "TV_TEST", "\"${findProperty("nasi.tvTest") ?: ""}\"")
             buildConfigField("String", "TV_SERVE", "\"${findProperty("nasi.tvServe") ?: ""}\"")
+            // Een vaste (nep)speaker van tools/nep-sonos.py (host:poort).
+            buildConfigField("String", "SONOS_TEST", "\"${findProperty("nasi.sonosTest") ?: ""}\"")
         }
         release {
             isMinifyEnabled = true

@@ -43,7 +43,16 @@ data class BackupRecord(
     val trashedAt: Long = 0,
     /** Waar het stond voor het naar de prullenbak ging. */
     val originalPath: NasPath? = null,
+    /** Hoe lang Nasi zelf de foto in de prullenbak heeft zien staan; de klok alleen is niet te vertrouwen. */
+    val waited: Long = 0,
+    /** Wanneer [waited] voor het laatst is bijgewerkt. */
+    val checkedAt: Long = 0,
 )
+
+/** Waaraan dezelfde foto te herkennen is, ook als er een kopie in een ander album staat. */
+internal data class PhotoId(val name: String, val size: Long, val taken: Long)
+
+internal val BackupRecord.photoId: PhotoId get() = PhotoId(name, size, taken)
 
 @Serializable
 data class BackupData(
@@ -51,6 +60,16 @@ data class BackupData(
     val records: List<BackupRecord> = emptyList(),
     /** Wanneer voor het laatst gevraagd is wat er weg mag. */
     val lastAskAt: Long = 0,
+    /** Wanneer deze lijst voor het laatst veranderde; bij samenvoegen wint de nieuwste instelling. */
+    val usedAt: Long = 0,
+    /** Melding die blijft staan, bijvoorbeeld na een beschadigd bestand. */
+    val warning: String? = null,
 ) {
     fun withStatus(status: BackupStatus): List<BackupRecord> = records.filter { it.status == status }
+
+    /** Waar nog naar gevraagd wordt: van geen enkele kopie is gezegd dat hij mag blijven. */
+    fun asked(): List<BackupRecord> {
+        val kept = withStatus(BackupStatus.KEEP).mapTo(HashSet()) { it.photoId }
+        return records.filter { it.status == BackupStatus.ASK && it.photoId !in kept }
+    }
 }

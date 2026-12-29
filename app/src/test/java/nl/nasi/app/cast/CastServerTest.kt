@@ -92,6 +92,20 @@ class CastServerTest {
         }
     }
 
+    @Test fun linkWithExtensionOrNameWorks() {
+        val link = URI(server.add(BytesContent("audio/mpeg") { data }, "mp3")).path
+        assertTrue(link.endsWith(".mp3"))
+        val token = link.removeSuffix(".mp3")
+        listOf(link, "$token/liedje.mp3", token).forEach {
+            assertEquals(it, 200, request("GET $it HTTP/1.1")!!.status)
+        }
+        assertEquals(206, request("GET $link HTTP/1.1", "Range: bytes=0-9")!!.status)
+        assertEquals(200, request("HEAD $link HTTP/1.1")!!.status)
+        listOf("${token.dropLast(1)}.mp3", "${token}0.mp3", "/liedje.mp3$token").forEach {
+            assertEquals(it, 404, request("GET $it HTTP/1.1")!!.status)
+        }
+    }
+
     @Test fun tokensAreLongAndDifferent() {
         val other = URI(server.add(BytesContent("image/jpeg") { data })).path
         assertTrue(path.length - 1 >= 32)

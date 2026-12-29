@@ -63,7 +63,7 @@ import nl.nasi.app.ui.shell.Routes
 
 private enum class Filter(val label: String, val types: Set<ResultType>) {
     ALL("Alles", ResultType.entries.toSet()),
-    VIDEOS("Video's", setOf(ResultType.SERIES, ResultType.VIDEO)),
+    VIDEOS("Video's", setOf(ResultType.SERIES, ResultType.VIDEO, ResultType.HOME_VIDEO)),
     MUSIC("Muziek", setOf(ResultType.ARTIST, ResultType.ALBUM, ResultType.SONG)),
     PHOTOS("Foto's", setOf(ResultType.PHOTO)),
     FOLDERS("Mappen", setOf(ResultType.FOLDER)),
@@ -75,7 +75,8 @@ private val GROUPS = mapOf(
     ResultType.ALBUM to "Albums",
     ResultType.SONG to "Nummers",
     ResultType.SERIES to "Series",
-    ResultType.VIDEO to "Films en video's",
+    ResultType.VIDEO to "Films en afleveringen",
+    ResultType.HOME_VIDEO to "Thuisvideo's",
     ResultType.PHOTO to "Foto's",
     ResultType.FOLDER to "Mappen",
     ResultType.DOCUMENT to "Documenten",

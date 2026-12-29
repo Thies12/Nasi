@@ -24,7 +24,7 @@ private fun baseOf(video: NasEntry) = video.name.substringBeforeLast('.').lowerc
 
 /**
  * Zoekt bij elke video een poster; de sleutel is het pad van de video.
- * Bij eigen video's telt alleen "naam-poster": een foto met dezelfde naam is daar een gewone foto.
+ * Bij thuisvideo's telt alleen "naam-poster": een foto met dezelfde naam is daar een gewone foto.
  */
 fun findPosters(
     images: List<NasEntry>,

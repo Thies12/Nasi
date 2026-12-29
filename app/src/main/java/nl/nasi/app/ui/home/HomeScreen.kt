@@ -16,20 +16,26 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.data.library.Catalog
+import nl.nasi.app.data.library.galleryPhotos
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.data.settings.Progress
-import nl.nasi.app.ui.backup.BackupReviewCard
 import nl.nasi.app.ui.browse.LocalScrollTop
 import nl.nasi.app.ui.common.ErrorMessage
 import nl.nasi.app.ui.common.Loading
 import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.common.LocalRackCount
 import nl.nasi.app.ui.common.computed
 import nl.nasi.app.ui.rack.RackView
 import nl.nasi.app.ui.rack.rackItems
@@ -45,6 +51,8 @@ private class HomeContent(
     val progress: Progress,
     val posters: Map<NasPath, NasEntry>,
     val extras: Extras,
+    /** Bij Film: de thuisvideo's in beeld in plaats van films en series. */
+    val home: Boolean,
 )
 
 /** Waarmee Bestanden op een breed scherm gevuld wordt als er weinig mappen zijn. */
@@ -59,7 +67,7 @@ private const val MOST_ADDED = 12
 private const val FEW_LINES = 2
 
 private fun extrasOf(catalog: Catalog, share: String, origin: Origin) = Extras(
-    photos = catalog.photos.asSequence().map { it.entry }.filter { it.path.share == share }.take(MOST_PHOTOS).toList(),
+    photos = galleryPhotos(catalog, share).take(MOST_PHOTOS).map { it.entry },
     origin = origin,
     added = catalog.documents.filter { it.path.share == share }.sortedByDescending { it.modified }.take(MOST_ADDED),
 )
@@ -79,18 +87,28 @@ fun HomeScreen(kind: HomeKind) {
     val current = account ?: return
     val share = (current.sharedRoot?.takeIf { shared } ?: current.personalRoot).share
     val catalog = library.catalog
+    var homeChosen by rememberSaveable { mutableStateOf(false) }
+    val groups = if (kind != HomeKind.FILM) null else computed("groups-$share", catalog) { filmGroups(catalog, share) }
+    val home = groups?.showHome(homeChosen) == true
     // Per share een eigen uitkomst, zodat bij het wisselen nooit de andere mappen blijven staan.
-    val shelves = computed("home-$kind-$share", catalog) { homeShelves(catalog, share, kind) }
+    val shelves = computed("home-$kind-$share-$home", catalog) { homeShelves(catalog, share, kind, home) }
 
     val origin = if (share == current.personalShare) Origin.PHOTOS_PERSONAL else Origin.PHOTOS_SHARED
     val extras = if (kind != HomeKind.FILES) Extras()
     else computed("extra-$share", catalog) { extrasOf(catalog, share, origin) } ?: Extras()
 
     Column(Modifier.fillMaxSize().gridPaper()) {
-        HomeTopBar()
-        if (kind == HomeKind.FILES && share == current.personalShare) BackupReviewCard()
+        HomeTopBar(speakers = kind != HomeKind.FILM)
+        if (kind == HomeKind.FILM) {
+            // Eerst weten wat er is, anders staan de twee soorten even door elkaar.
+            if (groups == null) {
+                Loading()
+                return@Column
+            }
+            FilmGroupSwitch(groups, home) { homeChosen = it }
+        }
         // Als cd's of banden: geen lijst en niet omlaag trekken, want verticaal slepen is bladeren.
-        if (kind in caseViews && !shelves.isNullOrEmpty()) {
+        if (!home && kind in caseViews && !shelves.isNullOrEmpty()) {
             CaseHome(kind, share, catalog, error, Modifier.weight(1f))
             return@Column
         }
@@ -103,13 +121,15 @@ fun HomeScreen(kind: HomeKind) {
                 Loading()
                 return@PullToRefreshBox
             }
-            val content = HomeContent(kind, shelves, recentFor(progress, share, kind), progress, catalog.posters, extras)
+            val recent = recentFor(progress, share, kind, groups?.paths(home))
+            val content = HomeContent(kind, shelves, recent, progress, catalog.posters, extras, home)
             if (shelves.isEmpty() && content.recent.isEmpty() && scanning == null) {
                 NothingFound(kind, error)
             } else {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val wide = maxWidth.takeIf { isWide(maxWidth, maxHeight) }
-                    Shelves(content, scanning != null, error, wide)
+                    // Elke helft onthoudt zijn eigen plek in de lijst.
+                    key(home) { Shelves(content, scanning != null, error, wide) }
                 }
             }
         }
@@ -125,6 +145,7 @@ private fun CaseHome(
     modifier: Modifier,
 ) {
     val items = computed("rack-$kind-$share", catalog) { rackItems(catalog, share, kind) }
+    CountRack()
     Column(modifier.fillMaxWidth()) {
         UpdateBanner()
         if (error != null) ScanError(error)
@@ -134,6 +155,16 @@ private fun CaseHome(
             items.isEmpty() -> HomeEmpty(Modifier.weight(1f))
             else -> RackView(kind, share, items, Modifier.weight(1f))
         }
+    }
+}
+
+/** Meldt de bak aan zolang hij in beeld staat. */
+@Composable
+private fun CountRack() {
+    val racks = LocalRackCount.current
+    DisposableEffect(racks) {
+        racks.intValue++
+        onDispose { racks.intValue-- }
     }
 }
 
@@ -163,7 +194,7 @@ private fun Shelves(content: HomeContent, scanning: Boolean, error: String?, wid
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item { UpdateBanner() }
         if (error != null) item { ScanError(error) }
-        item { HomeHeader(content.kind) }
+        item { HomeHeader(content.kind, home = content.home) }
         if (content.recent.isNotEmpty()) item { RecentRow(content.recent, content.progress, content.posters) }
         if (content.shelves.isEmpty() && scanning) {
             item { Fetching() }

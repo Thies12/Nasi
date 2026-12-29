@@ -5,7 +5,7 @@ import nl.nasi.app.data.nas.NasPath
 import java.lang.ref.SoftReference
 
 /** De volgorde hier is de volgorde van de groepen op het scherm. */
-enum class ResultType { ARTIST, ALBUM, SONG, SERIES, VIDEO, PHOTO, FOLDER, DOCUMENT }
+enum class ResultType { ARTIST, ALBUM, SONG, SERIES, VIDEO, HOME_VIDEO, PHOTO, FOLDER, DOCUMENT }
 
 /** Eén vindbaar ding. [ref] is waar het om gaat (Artist, Album, Track, Series, Video of NasEntry). */
 class SearchDoc(
@@ -160,9 +160,11 @@ private fun docsOf(catalog: Catalog): Sequence<SearchDoc> = sequence {
         val folder = if (folders.size > 1) folders.first().parent ?: folders.first() else folders.first()
         yield(doc(ResultType.SERIES, series.title, folder, series.added, series))
     }
-    for (it in catalog.videos) {
-        val extra = "${it.year ?: ""} ${it.entry.name}"
-        yield(doc(ResultType.VIDEO, it.title, it.entry.path.parent!!, it.entry.modified, it, extra))
+    for ((type, videos) in listOf(ResultType.VIDEO to catalog.films, ResultType.HOME_VIDEO to catalog.homeVideos)) {
+        for (it in videos) {
+            val extra = "${it.year ?: ""} ${it.entry.name}"
+            yield(doc(type, it.title, it.entry.path.parent!!, it.entry.modified, it, extra))
+        }
     }
     for (series in catalog.series) {
         for (it in series.episodes) {

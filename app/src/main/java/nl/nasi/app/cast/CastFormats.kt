@@ -20,3 +20,19 @@ fun castMimeType(name: String, nasiTv: Boolean = false): String? {
     val extension = name.substringAfterLast('.', "").lowercase()
     return VIDEO[extension] ?: AUDIO[extension] ?: NASI_TV[extension].takeIf { nasiTv }
 }
+
+/** Wat Sonos zelf kan; Opus en al het andere niet. */
+private val SONOS = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "oga")
+
+fun sonosPlays(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in SONOS
+
+/** Welke nummers naar de speaker gaan, waar begonnen wordt en hoeveel er overgeslagen worden. */
+data class SonosChoice<T>(val songs: List<T>, val start: Int, val skipped: Int)
+
+/** Begint bij [start], of het eerste nummer daarna dat wel kan; null als er geen enkel nummer kan. */
+fun <T> sonosChoice(songs: List<T>, start: Int, name: (T) -> String): SonosChoice<T>? {
+    val playable = songs.indices.filter { sonosPlays(name(songs[it])) }
+    if (playable.isEmpty()) return null
+    val first = playable.indexOfFirst { it >= start }.coerceAtLeast(0)
+    return SonosChoice(playable.map { songs[it] }, first, songs.size - playable.size)
+}

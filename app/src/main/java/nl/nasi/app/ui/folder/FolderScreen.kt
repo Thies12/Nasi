@@ -46,6 +46,20 @@ import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.common.displayName
+import nl.nasi.app.ui.home.KindMenuButton
+
+/** Of het overzicht in of onder [folder] video's kent; dan valt er films of thuisvideo's te kiezen. */
+@Composable
+private fun hasVideos(folder: NasPath): Boolean {
+    val library by LocalContainer.current.library.collectAsStateWithLifecycle()
+    val catalog = library.catalog
+    return computed("videos:${folder.toUriString()}", catalog) {
+        val inside = folder.path + "/"
+        fun under(path: NasPath) = path.share == folder.share && path.path.startsWith(inside)
+        catalog.videos.any { under(it.entry.path) } ||
+            catalog.series.any { series -> series.episodes.any { under(it.entry.path) } }
+    } == true
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,6 +115,7 @@ fun FolderScreen(folder: NasPath, onChanged: () -> Unit) {
                 )
             } else {
                 NasiTopBar(folder.displayName(account), back = !folder.isRoot, cast = true, search = false) {
+                    if (!folder.isRoot && hasVideos(folder)) KindMenuButton(folder)
                     IconButton(onClick = { actions.openPage(Routes.searchIn(folder)) }) {
                         Icon(Icons.Rounded.Search, "Zoek in deze map")
                     }

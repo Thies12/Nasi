@@ -21,5 +21,6 @@ class TvTestTargetTest {
         if (BuildConfig.DEBUG) return
         assertEquals("", BuildConfig.TV_TEST)
         assertEquals("", BuildConfig.TV_SERVE)
+        assertEquals("", BuildConfig.SONOS_TEST)
     }
 }

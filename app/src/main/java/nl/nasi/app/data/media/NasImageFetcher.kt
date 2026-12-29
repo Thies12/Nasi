@@ -25,27 +25,43 @@ import nl.nasi.app.data.nas.NasException
 import okio.Buffer
 import okio.FileSystem
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val MAX_LOADS = 3
 private const val LOCKS = 32
 
-private fun loggedIn(client: NasClient?): NasClient =
+internal fun loggedIn(client: NasClient?): NasClient =
     client ?: throw NasException(NasException.Reason.OTHER, "Je bent niet ingelogd.")
 
-private fun noPicture(): Nothing = throw NasException(NasException.Reason.OTHER, "Geen afbeelding.")
+internal fun noPicture(): Nothing = throw NasException(NasException.Reason.OTHER, "Geen afbeelding.")
 
 private fun wantsLarge(size: Size): Boolean =
     size == Size.ORIGINAL || needsLarge(size.width.pxOrElse { 0 }, size.height.pxOrElse { 0 })
 
 /** Een paar bestanden tegelijk, en hetzelfde bestand nooit twee keer tegelijk. */
-internal class LoadGate {
-    private val gate = Semaphore(MAX_LOADS)
+internal class LoadGate(permits: Int = MAX_LOADS) {
+    private val gate = Semaphore(permits)
     private val locks = Array(LOCKS) { Mutex() }
 
     suspend fun <T> loading(key: String, cached: () -> T?, load: suspend () -> T): T =
         cached() ?: locks[Math.floorMod(key.hashCode(), locks.size)].withLock {
             cached() ?: gate.withPermit { load() }
         }
+}
+
+/** Hoeveel plaatjes er nu geladen worden; de achtergrond wacht daarop. */
+internal class LoadCount {
+    private val running = AtomicInteger()
+    val active: Boolean get() = running.get() > 0
+
+    suspend fun <T> counting(load: suspend () -> T): T {
+        running.incrementAndGet()
+        try {
+            return load()
+        } finally {
+            running.decrementAndGet()
+        }
+    }
 }
 
 private fun DiskCache.result(key: String, from: DataSource): FetchResult? {
@@ -55,7 +71,7 @@ private fun DiskCache.result(key: String, from: DataSource): FetchResult? {
 }
 
 /** Schrijft met [write] onder [key]; doet niets als de cache dat nu niet kan. */
-private fun DiskCache.put(key: String, write: (okio.BufferedSink) -> Unit) {
+internal fun DiskCache.put(key: String, write: (okio.BufferedSink) -> Unit) {
     val editor = openEditor(key) ?: return
     var finished = false
     try {
@@ -83,9 +99,12 @@ class NasImageFetcher private constructor(
     private val client: () -> NasClient?,
     private val originals: DiskCache,
     private val gate: LoadGate,
+    private val count: LoadCount,
 ) : Fetcher {
 
-    override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
+    override suspend fun fetch(): FetchResult = count.counting { load() }
+
+    private suspend fun load(): FetchResult = withContext(Dispatchers.IO) {
         val nas = loggedIn(client())
         val key = cacheKey(nas.account.user, entry)
         gate.loading(key, { originals.result(key, DataSource.DISK) }) {
@@ -97,10 +116,14 @@ class NasImageFetcher private constructor(
         }
     }
 
-    internal class Factory(private val client: () -> NasClient?, private val gate: LoadGate) : Fetcher.Factory<NasEntry> {
+    internal class Factory(
+        private val client: () -> NasClient?,
+        private val gate: LoadGate,
+        private val count: LoadCount,
+    ) : Fetcher.Factory<NasEntry> {
         override fun create(data: NasEntry, options: Options, imageLoader: ImageLoader): Fetcher? {
             val originals = imageLoader.diskCache ?: return null
-            return NasImageFetcher(data, client, originals, gate)
+            return NasImageFetcher(data, client, originals, gate, count)
         }
     }
 }
@@ -117,16 +140,23 @@ class ThumbFetcher private constructor(
     private val originals: DiskCache?,
     private val temp: File,
     private val gate: LoadGate,
+    private val previews: QuickPreviews,
+    private val count: LoadCount,
 ) : Fetcher {
 
-    override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
+    override suspend fun fetch(): FetchResult = count.counting { load() }
+
+    private suspend fun load(): FetchResult = withContext(Dispatchers.IO) {
         val nas = loggedIn(client())
         val base = cacheKey(nas.account.user, entry)
-        val none = "$base|geen"
+        val none = "$base|$NO_PICTURE"
         fun stored(): FetchResult? {
             thumbs.openSnapshot(none)?.use { noPicture() }
             return thumbs.result("$base|${if (large) LARGE_THUMB else SMALL_THUMB}", DataSource.DISK)
         }
+        // Een grote ingebakken miniatuur is meteen de kleine; dan hoeft niet de hele foto gehaald te worden.
+        val hasOriginal = originals?.openSnapshot(base)?.use { true } ?: false
+        if (readsStartFirst(entry, large, hasOriginal) && stored() == null) previews.load(nas, entry)
         gate.loading(base, ::stored) {
             ensureActive()
             val made = originals?.openSnapshot(base).use { original ->
@@ -134,10 +164,12 @@ class ThumbFetcher private constructor(
             }
             if (made == null) {
                 // Zonder datum en grootte zou het merkteken ook voor een latere versie gelden.
-                if (entry.modified != 0L || entry.size != 0L) thumbs.put(none) { it.writeByte(0) }
+                if (canMark(entry)) thumbs.put(none) { it.writeByte(0) }
                 noPicture()
             }
             thumbs.put("$base|$SMALL_THUMB") { it.write(made.small) }
+            // Het voorproefje is nu overbodig.
+            thumbs.remove("$base|$QUICK")
             made.large?.let { bytes -> thumbs.put("$base|$LARGE_THUMB") { it.write(bytes) } }
             fetched(if (large) made.large!! else made.small)
         }
@@ -155,8 +187,11 @@ class ThumbFetcher private constructor(
         private val thumbs: () -> DiskCache,
         private val temp: File,
         private val gate: LoadGate,
+        private val previews: QuickPreviews,
+        private val count: LoadCount,
     ) : Fetcher.Factory<Thumb> {
-        override fun create(data: Thumb, options: Options, imageLoader: ImageLoader): Fetcher =
-            ThumbFetcher(data.entry, wantsLarge(options.size), client, thumbs(), imageLoader.diskCache, temp, gate)
+        override fun create(data: Thumb, options: Options, imageLoader: ImageLoader): Fetcher = ThumbFetcher(
+            data.entry, wantsLarge(options.size), client, thumbs(), imageLoader.diskCache, temp, gate, previews, count,
+        )
     }
 }

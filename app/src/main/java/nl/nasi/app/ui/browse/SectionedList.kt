@@ -34,8 +34,17 @@ import kotlinx.coroutines.flow.emptyFlow
 /** Seint als iemand het tabblad waar hij al is nog eens aantikt. */
 val LocalScrollTop = compositionLocalOf<Flow<Unit>> { emptyFlow() }
 
-/** Regels onder elkaar, of tegels van minstens [tile] breed. */
-data class ListLayout(val tile: Dp? = null, val ratio: Float = 1f, val titles: Boolean = true)
+/**
+ * Regels onder elkaar, of tegels van minstens [tile] breed. [edge] is de ruimte naast de tegels en [gap] die
+ * ertussen; zonder [gap] hangt die af van [titles].
+ */
+data class ListLayout(
+    val tile: Dp? = null,
+    val ratio: Float = 1f,
+    val titles: Boolean = true,
+    val edge: Dp = 12.dp,
+    val gap: Dp? = null,
+)
 
 /** De plek (in de lijst) van elk kopje, om erheen te springen. [before] is wat er boven de groepen staat. */
 fun headerPositions(sections: List<Section>, columns: Int, before: Int): List<Pair<String, Int>> {
@@ -56,17 +65,17 @@ fun SectionedList(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     top: List<@Composable () -> Unit> = emptyList(),
-    onColumns: (Int) -> Unit = {},
     extra: LazyListScope.() -> Unit = {},
+    /** Een eigen tegel in plaats van [ItemTile]. */
+    cell: (@Composable (UiItem, Modifier) -> Unit)? = null,
 ) {
     val scrollTop = LocalScrollTop.current
-    LaunchedEffect(scrollTop) { scrollTop.collect { state.animateScrollToItem(0) } }
+    LaunchedEffect(scrollTop, state) { scrollTop.collect { state.animateScrollToItem(0) } }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val gap = if (layout.titles) 12.dp else 4.dp
+        val gap = layout.gap ?: if (layout.titles) 12.dp else 4.dp
         // Op een breed scherm mogen de tegels wat groter.
         val tile = layout.tile?.let { if (isWide(maxWidth, maxHeight)) it * 1.2f else it }
-        val columns = tile?.let { ((maxWidth - 24.dp + gap) / (it + gap)).toInt().coerceAtLeast(2) } ?: 1
-        LaunchedEffect(columns) { onColumns(columns) }
+        val columns = tile?.let { ((maxWidth - layout.edge * 2 + gap) / (it + gap)).toInt().coerceAtLeast(2) } ?: 1
         val positions = remember(sections, columns, top.size) { headerPositions(sections, columns, top.size) }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             top.forEachIndexed { index, content -> item(key = "top$index") { content() } }
@@ -81,10 +90,13 @@ fun SectionedList(
                     items((count + columns - 1) / columns, key = { section.items[it * columns].key }) { index ->
                         val cells = row(index)
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = gap / 2),
+                            Modifier.fillMaxWidth().padding(horizontal = layout.edge, vertical = gap / 2),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
-                            cells.forEach { ItemTile(it, layout.ratio, Modifier.weight(1f), layout.titles) }
+                            cells.forEach {
+                                if (cell != null) cell(it, Modifier.weight(1f))
+                                else ItemTile(it, layout.ratio, Modifier.weight(1f), layout.titles)
+                            }
                             repeat(columns - cells.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }

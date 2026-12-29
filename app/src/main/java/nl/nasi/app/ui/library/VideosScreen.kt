@@ -19,14 +19,15 @@ private val CHIPS = listOf(
     Chip("Series", { listOf(it.series, it.posters) }, WIDE) { catalog, _ ->
         catalog.series.map { seriesItem(it, catalog.posters[it.cover.path]) }
     },
-    Chip("Eigen video's", { listOf(it.homeVideos, it.posters) }, WIDE, listOf(Sort.ADDED, Sort.NAME, Sort.OPENED)) { catalog, _ ->
+    Chip("Thuisvideo's", { listOf(it.homeVideos, it.posters) }, WIDE, listOf(Sort.ADDED, Sort.NAME, Sort.OPENED)) { catalog, _ ->
         catalog.homeVideos.map { videoItem(it, catalog.posters[it.entry.path]) }
     },
-    Chip("Mappen", { listOf(it.videos, it.series) }) { catalog, account ->
-        val files = catalog.videos.map { it.entry } + catalog.series.flatMap { series -> series.episodes.map { it.entry } }
+    // Thuisvideo's staan niet bij de mappen: die hebben hun eigen chip.
+    Chip("Mappen", { listOf(it.films, it.series) }) { catalog, account ->
+        val files = catalog.films.map { it.entry } + catalog.series.flatMap { series -> series.episodes.map { it.entry } }
         foldersOf(files, account, "video", "video's")
     },
 )
 
 @Composable
-fun VideosScreen(initial: Int = 0) = BrowsePage("Video's", CHIPS, initial, back = true)
+fun VideosScreen(initial: Int = 0) = BrowsePage("Video's", CHIPS, initial, back = true, speakers = false)

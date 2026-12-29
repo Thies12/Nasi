@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.home.HomeKind
 import nl.nasi.app.ui.shell.Routes
 import nl.nasi.app.ui.theme.Retro
 import nl.nasi.app.ui.theme.Tint
@@ -48,7 +49,7 @@ fun BeforeTyping(onSearch: (String) -> Unit) {
         page("Series", 6, Routes.videos(1)),
         page("Artiesten", 2, Routes.music(0)),
         page("Albums", 3, Routes.music(1)),
-        page("Foto's per jaar", 4, Routes.photos(0)),
+        Tile("Foto's per jaar", Retro.tints[4]) { actions.openTab(HomeKind.PHOTOS) },
         account?.let { Tile("Mijn map", Retro.tints[5]) { actions.openFolder(it.personalRoot) } },
         account?.sharedRoot?.let { Tile("Gezamenlijk", Retro.tints[7]) { actions.openFolder(it) } },
     )

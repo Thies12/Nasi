@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -29,6 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
+import nl.nasi.app.data.media.LARGE_THUMB
+import nl.nasi.app.data.media.QuickThumb
+import nl.nasi.app.data.media.Thumb
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.ui.common.Thumbnail
@@ -66,20 +72,37 @@ fun CarouselCard(
     }
 }
 
-/** Een foto in zijn eigen verhouding. */
+/** Een foto in zijn eigen verhouding: eerst het voorproefje, daarna de grote miniatuur. */
 @Composable
 private fun Photo(entry: NasEntry, card: Modifier) {
     var ratio by remember(entry) { mutableFloatStateOf(1f) }
-    AsyncImage(
-        entry,
-        contentDescription = null,
-        modifier = Modifier.aspectRatio(ratio).then(card).background(Retro.Cream),
-        contentScale = ContentScale.Fit,
-        onState = {
-            val image = (it as? AsyncImagePainter.State.Success)?.result?.image
-            if (image != null && image.width > 0 && image.height > 0) ratio = image.width.toFloat() / image.height
-        },
-    )
+    var sharp by remember(entry) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val large = remember(entry) { ImageRequest.Builder(context).data(Thumb(entry)).size(LARGE_THUMB).build() }
+
+    fun measure(state: AsyncImagePainter.State) {
+        val image = (state as? AsyncImagePainter.State.Success)?.result?.image ?: return
+        if (image.width > 0 && image.height > 0) ratio = image.width.toFloat() / image.height
+    }
+    Box(Modifier.aspectRatio(ratio).then(card).background(Retro.Cream)) {
+        AsyncImage(
+            QuickThumb(entry),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+            onState = { if (!sharp) measure(it) },
+        )
+        AsyncImage(
+            large,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+            onState = {
+                if (it is AsyncImagePainter.State.Success) sharp = true
+                measure(it)
+            },
+        )
+    }
 }
 
 @Composable

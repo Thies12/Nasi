@@ -106,7 +106,7 @@ fun VideoControls(player: Player, title: String, onBack: () -> Unit) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(SHADE).safeDrawingPadding()) {
                 OpenTopBar(title, Retro.Cream, onBack) {
                     if (subtitles.isNotEmpty()) SubtitleMenu(player, subtitles, menu, { menu = it }, Retro.Cream)
-                    CastButton(tint = Retro.Cream)
+                    CastButton(tint = Retro.Cream, speakers = false)
                 }
             }
             CenterButtons(player, playing, Modifier.align(Alignment.Center)) { touches++ }

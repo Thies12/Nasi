@@ -88,13 +88,8 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? =
             item { Title(account?.user.orEmpty()) }
             item { HomeEntry(Tab.MUSIC, Icons.Rounded.LibraryMusic, route, tab, playing, onNavigate) }
             item { HomeEntry(Tab.FILM, Icons.Rounded.Movie, route, tab, playing, onNavigate) }
+            item { HomeEntry(Tab.PHOTOS, Icons.Rounded.PhotoLibrary, route, tab, playing, onNavigate) }
             item { HomeEntry(Tab.FILES, Icons.Rounded.Folder, route, tab, playing, onNavigate) }
-            item {
-                val accent = Tab.FILES.tint.base.takeIf { tab != null }
-                Entry("Foto's per maand", Icons.Rounded.PhotoLibrary, route == Routes.PHOTOS, accent = accent) {
-                    onNavigate(Routes.photos())
-                }
-            }
             item { Heading("Mappen") }
             items(rows, key = { it.key }) { row ->
                 when (row) {
@@ -124,7 +119,7 @@ fun SidePanel(route: String?, folder: NasPath?, tree: TreeViewModel, tab: Tab? =
 @Composable
 private fun HomeEntry(entry: Tab, icon: ImageVector, route: String?, tab: Tab?, playing: Tint?, onNavigate: (String) -> Unit) {
     // Vervangt het paneel de onderbalk, dan blijft het onderdeel ook gekozen op de schermen eronder.
-    val selected = if (tab == null) route == entry.route else tabOf(route) == entry && route != Routes.PHOTOS
+    val selected = if (tab == null) route == entry.route else tabOf(route) == entry
     var accent: Color? = null
     if (tab != null) {
         // Dezelfde kleur als het lijntje in de onderbalk.

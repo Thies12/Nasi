@@ -27,7 +27,7 @@ fun castTint(state: CastState): Tint {
     return tintFor(path.parent ?: path)
 }
 
-/** Titel, tijd, knoppen en volume van wat er op de tv speelt. */
+/** Titel, tijd, knoppen en volume van wat er op de tv of speaker speelt. */
 @Composable
 fun CastControls(state: CastState, tint: Tint, modifier: Modifier = Modifier) {
     val source = CastSource(state, LocalContainer.current.cast)
@@ -37,7 +37,7 @@ fun CastControls(state: CastState, tint: Tint, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.kind == null) {
-            Text("Kies een nummer, film of foto.", color = tint.on, textAlign = TextAlign.Center)
+            Text(if (state.audioOnly) "Kies een nummer." else "Kies een nummer, film of foto.", color = tint.on, textAlign = TextAlign.Center)
         } else {
             Text(
                 state.title,

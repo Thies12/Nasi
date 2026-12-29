@@ -34,8 +34,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,6 +57,7 @@ import kotlinx.coroutines.launch
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.common.LocalRackCount
 import nl.nasi.app.ui.theme.tintFor
 import nl.nasi.app.ui.panel.SidePanel
 import nl.nasi.app.ui.panel.TreeViewModel
@@ -107,9 +110,10 @@ fun MainShell() {
         val fullscreen = Routes.isFullscreen(route)
         // Met het vaste paneel op een hoog scherm is de onderbalk dubbelop.
         val sideNav = permanent && maxHeight >= WIDE_HEIGHT
-        val caseViews by container.uiPrefs.caseViews.collectAsStateWithLifecycle()
         // In de cd- of bandenbak blader je door te vegen; dan mag het paneel niet meekomen.
-        val rackShown = caseViews.any { route == Routes.home(it) }
+        // Niet bij de thuisvideo's: daar staan ook met Banden aan gewoon mappen.
+        val racks = remember { mutableIntStateOf(0) }
+        val rackShown = racks.intValue > 0
         var tab by rememberSaveable { mutableStateOf(Tab.MUSIC) }
         val scrollTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
         // Elk tabblad bewaart zijn eigen stapel schermen en plek.
@@ -136,6 +140,14 @@ fun MainShell() {
                 !navigation.popBackStack(chosen.route, false) -> switchTo(chosen.route)
             }
         }
+        val notifyUndo: (String, () -> Unit) -> Unit = { text, undo ->
+            scope.launch {
+                // Een oudere melding maakt plaats, anders komt deze pas veel later.
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(text, "Ongedaan maken", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) undo()
+            }
+        }
         val actions = ShellActions(
             container,
             navigation,
@@ -143,7 +155,10 @@ fun MainShell() {
             openMenu = if (permanent) null else ({ scope.launch { drawer.open() } }),
             openSearch = { navigation.navigate(Routes.SEARCH_ALL) { launchSingleTop = true } },
             showPlayer = showPlayer,
-        ) { text -> scope.launch { snackbar.showSnackbar(text) } }
+            selectTab = { kind -> selectTab(Tab.entries.first { it.kind == kind }) },
+            notify = { text -> scope.launch { snackbar.showSnackbar(text) } },
+            notifyUndo = notifyUndo,
+        )
         val goTo: (String) -> Unit = { target ->
             scope.launch { drawer.close() }
             val chosen = Tab.entries.firstOrNull { it.route == target }
@@ -156,6 +171,12 @@ fun MainShell() {
                 }
             }
         }
+        // De speaker hield ermee op: dat moet te zien zijn, ook als de speler dicht is.
+        LaunchedEffect(casting.notice) {
+            val notice = casting.notice ?: return@LaunchedEffect
+            container.cast.noticeShown()
+            scope.launch { snackbar.showSnackbar(notice) }
+        }
         // Vanuit de melding van de fotoback-up, ook als de app al open stond.
         val review by container.backup.reviewRequested.collectAsStateWithLifecycle()
         LaunchedEffect(review) {
@@ -166,7 +187,11 @@ fun MainShell() {
                 container.backup.reviewShown()
             }
         }
-        CompositionLocalProvider(LocalActions provides actions, LocalScrollTop provides scrollTop) {
+        CompositionLocalProvider(
+            LocalActions provides actions,
+            LocalScrollTop provides scrollTop,
+            LocalRackCount provides racks,
+        ) {
             // Helemaal bedekt wordt de app niet getekend; met de speler open is hij niet te bedienen.
             Box(
                 Modifier

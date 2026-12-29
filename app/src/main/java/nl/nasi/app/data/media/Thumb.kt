@@ -56,3 +56,43 @@ internal fun <T> artworkOf(readError: () -> Throwable?, extract: () -> T?): T? {
     if (found == null) readError()?.let { throw it }
     return found
 }
+
+/** Sleuteldelen in de cache: het voorproefje, "geen ingebakken miniatuur" en "zeker geen plaatje". */
+internal const val QUICK = "snel"
+internal const val NO_QUICK = "geensnel"
+internal const val NO_PICTURE = "geen"
+
+/** Waar een voorproefje vandaan komt: nergens, uit de cache, of uit het begin van het bestand. */
+internal enum class QuickSource { NONE, SMALL, QUICK_STORED, READ }
+
+/** [has] zegt of dit sleuteldeel al in de cache staat. */
+internal fun quickSource(entry: NasEntry, has: (String) -> Boolean): QuickSource = when {
+    has(NO_PICTURE) -> QuickSource.NONE
+    has("$SMALL_THUMB") -> QuickSource.SMALL
+    has(QUICK) -> QuickSource.QUICK_STORED
+    has(NO_QUICK) || !mayHavePreview(entry) -> QuickSource.NONE
+    else -> QuickSource.READ
+}
+
+/** Alleen in een JPEG wordt naar een ingebakken miniatuur gezocht. */
+internal fun mayHavePreview(entry: NasEntry): Boolean =
+    entry.name.substringAfterLast('.').lowercase().let { it == "jpg" || it == "jpeg" }
+
+/** Zonder datum en grootte is een latere versie van het bestand niet te herkennen. */
+internal fun canMark(entry: NasEntry): Boolean = entry.modified != 0L || entry.size != 0L
+
+/**
+ * Is de ingebakken miniatuur ([width] x [height]) groot genoeg en heeft hij vanzelf de verhouding van de echte
+ * foto, dan is hij meteen de kleine. Moest er bijgesneden worden, of zijn de echte maten niet bekend, dan komt
+ * de scherpe nog. Een hoes wordt altijd helemaal gelezen.
+ */
+internal fun replacesSmall(entry: NasEntry, width: Int, height: Int, realWidth: Int, realHeight: Int): Boolean =
+    maxOf(width, height) >= SMALL_THUMB && !isCover(entry) && sameShape(width, height, realWidth, realHeight)
+
+/** Dezelfde verhouding op hooguit 2% na; onbekende maten tellen niet als hetzelfde. */
+private fun sameShape(width: Int, height: Int, realWidth: Int, realHeight: Int): Boolean =
+    realWidth > 0 && realHeight > 0 && cropFor(width, height, realWidth, realHeight) == Crop(0, 0, width, height)
+
+/** Of voor een miniatuur eerst het begin van de foto geprobeerd wordt, voor het hele bestand gehaald wordt. */
+internal fun readsStartFirst(entry: NasEntry, large: Boolean, hasOriginal: Boolean): Boolean =
+    !large && !hasOriginal && !isCover(entry) && mayHavePreview(entry)

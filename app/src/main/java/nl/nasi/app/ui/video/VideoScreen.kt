@@ -39,14 +39,16 @@ fun VideoScreen(path: NasPath) {
     val playing by model.isPlaying.collectAsStateWithLifecycle()
     val cast = container.cast
     val casting by cast.state.collectAsStateWithLifecycle()
-    LaunchedEffect(casting.connected) {
-        if (casting.connected) {
+    // Op een speaker is niets te zien: dan speelt de video gewoon hier.
+    val onTv = casting.connected && !casting.audioOnly
+    LaunchedEffect(onTv) {
+        if (onTv) {
             cast.playVideo(path, model.toTv())
         } else {
             model.backFromTv(cast.videoEnd?.takeIf { it.first == path }?.second)
         }
     }
-    SystemBars(hidden = !casting.connected)
+    SystemBars(hidden = !onTv)
     // Draaien herstart de activiteit ook; dan moet de video gewoon doorlopen.
     val activity = LocalActivity.current
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) model.pause() }
@@ -64,7 +66,7 @@ fun VideoScreen(path: NasPath) {
             modifier = Modifier.fillMaxSize(),
         )
         when {
-            casting.connected -> VideoOnTv(casting, actions::back)
+            onTv -> VideoOnTv(casting, actions::back)
             error != null -> {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
                     ErrorMessage(error!!, onRetry = model::retry)

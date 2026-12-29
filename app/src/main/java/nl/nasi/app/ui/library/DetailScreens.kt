@@ -53,8 +53,8 @@ import nl.nasi.app.ui.common.Thumbnail
 import nl.nasi.app.ui.common.formatTime
 
 @Composable
-private fun DetailPage(title: String, content: @Composable () -> Unit) {
-    Scaffold(topBar = { NasiTopBar(title, back = true, cast = true) }) { padding ->
+private fun DetailPage(title: String, speakers: Boolean = true, content: @Composable () -> Unit) {
+    Scaffold(topBar = { NasiTopBar(title, back = true, cast = true, speakers = speakers) }) { padding ->
         Column(Modifier.padding(padding)) { content() }
     }
 }
@@ -206,7 +206,7 @@ fun SeriesScreen(key: String) {
         Result(all.firstOrNull { it.key == key }?.let { seriesPage(it, progress) })
     }
     val page = result?.page
-    DetailPage(page?.title ?: "Serie") {
+    DetailPage(page?.title ?: "Serie", speakers = false) {
         if (result == null) return@DetailPage Loading()
         if (page == null) return@DetailPage Gone()
         val next = page.next

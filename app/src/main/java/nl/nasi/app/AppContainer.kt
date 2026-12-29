@@ -3,6 +3,8 @@ package nl.nasi.app
 import kotlinx.coroutines.flow.transform
 import nl.nasi.app.data.media.tagPermit
 import nl.nasi.app.data.media.CoverPreviews
+import nl.nasi.app.data.media.PhotoWarmer
+import kotlinx.coroutines.flow.collectLatest
 import nl.nasi.app.data.index.TagPermit
 import nl.nasi.app.data.media.readTrackTags
 import nl.nasi.app.data.library.buildCatalog
@@ -18,6 +20,8 @@ import kotlinx.coroutines.delay
 import nl.nasi.app.cast.CastManager
 import nl.nasi.app.cast.TvPairings
 import android.content.Context
+import android.os.BatteryManager
+import android.util.Size
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,7 @@ import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.data.backup.BackupManager
 import nl.nasi.app.data.settings.AccountStore
+import nl.nasi.app.data.settings.KindStore
 import nl.nasi.app.data.settings.ProgressStore
 import nl.nasi.app.data.settings.UiPrefs
 import nl.nasi.app.data.transfer.OpenFile
@@ -50,6 +55,8 @@ import nl.nasi.app.data.update.UpdateManager
 import nl.nasi.app.playback.MusicController
 
 private const val PUBLISH_EVERY_MS = 2_000L
+/** Ruimer dan de miniatuur zelf: Android geeft anders soms een heel klein plaatje. */
+private const val THUMB_SOURCE = 640
 
 /** Alle onderdelen van de app op één plek. */
 class AppContainer(context: Context) {
@@ -59,6 +66,8 @@ class AppContainer(context: Context) {
     val accountStore = AccountStore(app)
     val progressStore = ProgressStore(app)
     val uiPrefs = UiPrefs(app)
+    /** Zelf gekozen mappen met films of thuisvideo's. */
+    val kinds = KindStore(app)
     val music = MusicController(app)
     val tvPairings = TvPairings(app)
     val cast: CastManager = CastManager(app, { client }, music, progressStore, tvPairings) { tags.tags.value }
@@ -101,7 +110,10 @@ class AppContainer(context: Context) {
         read = { readTrackTags(requireClient(), it) },
     )
 
-    /** De index geordend voor bladeren en zoeken. Hooguit eens per twee seconden, en alleen bij verschil. */
+    /**
+     * De index geordend voor bladeren en zoeken. Hooguit eens per twee seconden, en alleen bij verschil; een
+     * eigen keuze voor films of thuisvideo's telt meteen.
+     */
     val library: StateFlow<Library> = combine(mediaIndex.index, tags.tags) { index, known -> index to known }
         .distinctUntilChanged { old, new ->
             old.first?.items == new.first?.items && old.first?.folders == new.first?.folders && old.second == new.second
@@ -112,8 +124,11 @@ class AppContainer(context: Context) {
             // Zonder index (opstarten, uitloggen) niet wachten op de volgende.
             if (it.first != null) delay(PUBLISH_EVERY_MS)
         }
-        .scan(Library()) { previous, (index, known) ->
-            Library(buildCatalog(index, known).reusing(previous.catalog))
+        .combine(kinds.choices) { found, chosen -> found to chosen }
+        .conflate()
+        .scan(Library()) { previous, (found, chosen) ->
+            val (index, known) = found
+            Library(buildCatalog(index, known, chosen).reusing(previous.catalog))
         }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, Library())
@@ -121,7 +136,10 @@ class AppContainer(context: Context) {
     val updates = UpdateManager(app, scope, BuildConfig.UPDATE_API, BuildConfig.VERSION_NAME)
 
     /** De fotoback-up van de telefoon naar de eigen map. */
-    val backup = BackupManager(app, scope, account, { client }) { mediaIndex.refresh() }
+    val backup = BackupManager(app, scope, account, { client }, { mediaIndex.refresh() }) { item, entry ->
+        // Meteen van het bestand op de telefoon, zodat de foto straks niet van de NAS gelezen hoeft te worden.
+        images.storeSmall(entry, app.contentResolver.loadThumbnail(item.uri, Size(THUMB_SOURCE, THUMB_SOURCE), null))
+    }
 
     init {
         backup.start()
@@ -129,6 +147,7 @@ class AppContainer(context: Context) {
         transferManager.resume()
         refreshIndexAfterUploads()
         keepTagsUpToDate()
+        warmPhotos()
         scope.launch(Dispatchers.IO) { images.removeLeftovers() }
     }
 
@@ -153,6 +172,20 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** Miniaturen van alle foto's klaarzetten, zolang er iemand ingelogd is. */
+    private fun warmPhotos() {
+        val warmer = PhotoWarmer(images::isDone, images::fetch, ::mayReadCovers, { images.isLoading }, ::isCharging)
+        scope.launch(Dispatchers.IO) {
+            val photos = library
+                .map { it.catalog.photos }
+                .distinctUntilChanged { old, new -> old === new }
+                .map { list -> list.map { it.entry } }
+                .stateIn(this)
+            // Uitloggen (of een ander account) breekt af; daarna begint het opnieuw.
+            currentAccount.collectLatest { if (it != null) warmer.run(photos) }
+        }
+    }
+
     /** Nieuwe bestanden moeten ook op de hoofdschermen en in de overzichten komen. */
     private fun refreshIndexAfterUploads() {
         scope.launch {
@@ -170,6 +203,8 @@ class AppContainer(context: Context) {
         val busy = videoBusy || transferring || music.state.value.isPlaying || cast.state.value.isPlaying
         return client != null && tagPermit(app, true, busy) == TagPermit.ALL
     }
+
+    private fun isCharging(): Boolean = app.getSystemService(BatteryManager::class.java).isCharging
 
     fun requireClient(): NasClient =
         client ?: throw NasException(NasException.Reason.OTHER, "Je bent niet ingelogd.")
@@ -221,6 +256,7 @@ class AppContainer(context: Context) {
         backup.stop()
         mediaIndex.clear()
         tags.clear()
+        kinds.clear()
         uiPrefs.clearSearches()
         showShared.value = false
         val old = client

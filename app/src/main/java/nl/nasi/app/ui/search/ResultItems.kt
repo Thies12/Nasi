@@ -27,6 +27,7 @@ private val KIND_NAMES = mapOf(
     ResultType.SONG to "Nummer",
     ResultType.SERIES to "Serie",
     ResultType.VIDEO to "Video",
+    ResultType.HOME_VIDEO to "Thuisvideo",
     ResultType.PHOTO to "Foto",
     ResultType.FOLDER to "Map",
     ResultType.DOCUMENT to "Document",

@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import nl.nasi.app.data.backup.BackupStatus
 import nl.nasi.app.data.nas.isReadOnly
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
@@ -24,10 +23,11 @@ fun BackupSettingsRow() {
     val actions = LocalActions.current
     val data by container.backup.data.collectAsStateWithLifecycle()
     val account by container.account.collectAsStateWithLifecycle()
-    val asking = data.withStatus(BackupStatus.ASK).size
+    val asking = data.asked().size
     val status = when {
         account?.isReadOnly() == true -> "Uit: deze testversie kan alleen kijken"
         asking > 0 -> "${photos(asking)} om te bekijken"
+        data.warning != null -> "Uit: de lijst was beschadigd"
         !data.settings.enabled -> "Uit"
         data.settings.lastRun == 0L -> "Aan, nog geen back-up gemaakt"
         else -> "Aan, laatste back-up ${formatMoment(data.settings.lastRun)}"
@@ -45,7 +45,7 @@ fun BackupSettingsRow() {
 fun BackupReviewCard() {
     val actions = LocalActions.current
     val data by LocalContainer.current.backup.data.collectAsStateWithLifecycle()
-    val asking = data.withStatus(BackupStatus.ASK).size
+    val asking = data.asked().size
     if (asking == 0) return
     Panel(askTint, onClick = { actions.openPage(Routes.BACKUP_REVIEW) }) {
         Text("${photos(asking)} om te bekijken", style = MaterialTheme.typography.titleLarge)

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -118,12 +119,12 @@ private fun ModeButton(icon: ImageVector, label: String, on: Boolean, tint: Tint
     }
 }
 
-/** De naam van de tv en het volume. */
+/** De naam van de tv of speaker en het volume. */
 @Composable
 fun TvRow(tv: TvInfo, tint: Tint) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Tv, null, Modifier.padding(end = 8.dp).size(20.dp), tint = tint.on)
+            Icon(if (tv.speaker) Icons.Rounded.Speaker else Icons.Rounded.Tv, null, Modifier.padding(end = 8.dp).size(20.dp), tint = tint.on)
             Text("Speelt op ${tv.deviceName}", color = tint.on, style = MaterialTheme.typography.labelLarge)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +137,7 @@ fun TvRow(tv: TvInfo, tint: Tint) {
                     activeTrackColor = tint.on,
                     inactiveTrackColor = tint.on.copy(alpha = 0.3f),
                 ),
-                modifier = Modifier.semantics { contentDescription = "Volume van de tv" },
+                modifier = Modifier.semantics { contentDescription = if (tv.speaker) "Volume van de speaker" else "Volume van de tv" },
             )
         }
     }

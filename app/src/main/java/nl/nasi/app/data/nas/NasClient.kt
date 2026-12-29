@@ -20,6 +20,9 @@ class NasClient(val account: NasAccount, private val readOnly: Boolean = false) 
     /** Gooit een fout als de NAS niet bereikbaar is of de login niet klopt. */
     fun testLogin() = session.connect()
 
+    /** Welke NAS dit is, onder welk adres ook; null als de NAS dat niet zegt. */
+    fun serverId(): String? = session.serverId()
+
     fun checkShare(share: String) {
         session.retrying(share) { it.list("") }
     }
@@ -116,6 +119,28 @@ class NasClient(val account: NasAccount, private val readOnly: Boolean = false) 
         checkWritable()
         newChild(folder, name)
         return NasUpload(session, folder, name, modified).run(input, size, onProgress, isCancelled)
+    }
+
+    /** De eerste [max] bytes van een bestand, of het hele bestand als dat kleiner is. Leest alleen. */
+    fun readStart(path: NasPath, max: Int): ByteArray = openRead(path).use { file ->
+        readAt(file, 0, minOf(file.size, max.toLong()).toInt())
+    }
+
+    /** De laatste [max] bytes van een bestand, of het hele bestand als dat kleiner is. Leest alleen. */
+    fun readEnd(path: NasPath, max: Int): ByteArray = openRead(path).use { file ->
+        val length = minOf(file.size, max.toLong()).toInt()
+        readAt(file, file.size - length, length)
+    }
+
+    private fun readAt(file: NasFile, position: Long, length: Int): ByteArray {
+        val bytes = ByteArray(length)
+        var filled = 0
+        while (filled < length) {
+            val read = file.read(position + filled, bytes, filled, length - filled)
+            if (read <= 0) throw NasException(NasException.Reason.INTERRUPTED)
+            filled += read
+        }
+        return bytes
     }
 
     /** Kopieert een bestand naar [output]. [output] wordt niet gesloten. */

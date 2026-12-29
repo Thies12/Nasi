@@ -6,8 +6,8 @@ import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.CastMediaControlIntent
 
-/** Een tv om op af te spelen; [nasi] is er een met Nasi TV. */
-data class CastTarget(val id: String, val name: String, val nasi: Boolean = false)
+/** Een tv om op af te spelen; [nasi] is er een met Nasi TV, [speaker] is een Sonos en kan alleen muziek. */
+data class CastTarget(val id: String, val name: String, val nasi: Boolean = false, val speaker: Boolean = false)
 
 /** Zoekt Chromecasts. Een apparaat kiezen start vanzelf een Cast-sessie. */
 class CastDevices(context: Context, private val onChanged: (List<CastTarget>) -> Unit) {

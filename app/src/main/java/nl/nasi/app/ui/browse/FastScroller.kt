@@ -55,7 +55,7 @@ fun FastScroller(state: LazyListState, label: (Int) -> String, modifier: Modifie
         // Pas bij het plaatsen gelezen: schuiven tekent niets opnieuw op.
         val at = { (if (dragging) dragged else place).coerceIn(0f, 1f) }
         Box(
-            Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (track * at()).roundToPx()) }.width(32.dp).height(HANDLE)
+            Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (track * at()).roundToPx()) }.width(48.dp).height(HANDLE)
                 .semantics { contentDescription = "Snel schuiven" }
                 .pointerInput(state) {
                     fun go() {

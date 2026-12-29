@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import nl.nasi.app.data.media.QuickThumb
 import nl.nasi.app.data.media.Thumb
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
@@ -43,6 +44,10 @@ fun Thumbnail(entry: NasEntry, modifier: Modifier = Modifier, contentScale: Cont
             modifier = Modifier.fillMaxSize(0.4f),
             tint = if (folder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // Eerst het snelle voorproefje; de scherpe komt er bovenop.
+        if (entry.kind == FileKind.IMAGE) {
+            AsyncImage(QuickThumb(entry), contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
+        }
         if (entry.kind.isMedia) {
             AsyncImage(Thumb(entry), contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
         }

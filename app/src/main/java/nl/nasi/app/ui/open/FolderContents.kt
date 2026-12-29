@@ -33,9 +33,9 @@ private class Lookup(val item: FolderItem?)
 
 private class Listed(val files: List<NasEntry>? = null, val error: String? = null)
 
-/** Wat er in de map zit: uit de index, en anders rechtstreeks van de NAS. */
+/** Wat er in de map zit: uit de index, en anders rechtstreeks van de NAS. [home] kiest bij Film de helft. */
 @Composable
-fun folderContents(folder: NasPath, kind: HomeKind): FolderContents {
+fun folderContents(folder: NasPath, kind: HomeKind, home: Boolean = false): FolderContents {
     val container = LocalContainer.current
     val account by container.account.collectAsStateWithLifecycle()
     val library by container.library.collectAsStateWithLifecycle()
@@ -45,8 +45,11 @@ fun folderContents(folder: NasPath, kind: HomeKind): FolderContents {
         val songs = remember(folder, catalog) { songsIn(catalog, folder) }
         if (songs.isNotEmpty()) return FolderContents(name, songs)
     }
-    val found = computed("open:${folder.toUriString()}:$kind", catalog) {
-        Lookup(homeShelves(catalog, folder.share, kind).asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.path == folder })
+    val found = computed("open:${folder.toUriString()}:$kind:$home", catalog) {
+        fun find(half: Boolean) = homeShelves(catalog, folder.share, kind, half).asSequence()
+            .flatMap { it.items.asSequence() }.firstOrNull { it.path == folder }
+        // Is de map net naar de andere helft verplaatst, dan blijft hij hier gewoon open.
+        Lookup(find(home) ?: if (kind == HomeKind.FILM) find(!home) else null)
     } ?: return FolderContents(name)
     found.item?.let { return FolderContents(it.title, it.files) }
 
@@ -65,5 +68,6 @@ fun folderContents(folder: NasPath, kind: HomeKind): FolderContents {
 private fun fits(entry: NasEntry, kind: HomeKind): Boolean = !entry.isFolder && when (kind) {
     HomeKind.MUSIC -> entry.kind == FileKind.AUDIO
     HomeKind.FILM -> entry.kind == FileKind.VIDEO
+    HomeKind.PHOTOS -> entry.kind == FileKind.IMAGE || entry.kind == FileKind.VIDEO
     HomeKind.FILES -> true
 }

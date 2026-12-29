@@ -54,6 +54,16 @@ class NasClientIntegrationTest {
 
     private fun hiddenFiles(folder: String) = TestNas.shell("find '$folder' -name '.nasi-*'").trim()
 
+    @Test fun readsOnlyTheStartOfAFile() {
+        val client = client()
+        val folder = client.workFolder()
+        val data = Random(7).nextBytes(300_000)
+        val big = client.put(folder, "groot.bin", data)
+        val small = client.put(folder, "klein.bin", data.copyOf(10))
+        assertArrayEquals(data.copyOf(128 * 1024), client.readStart(big, 128 * 1024))
+        assertArrayEquals(data.copyOf(10), client.readStart(small, 128 * 1024))
+    }
+
     @Test fun rightAndWrongLogin() {
         client().testLogin()
         assertReason(Reason.WRONG_LOGIN) { NasClient(TestNas.account(password = "fout")).use { it.testLogin() } }

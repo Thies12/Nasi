@@ -34,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import nl.nasi.app.ui.common.LocalContainer
 import nl.nasi.app.ui.theme.Tint
 
 private val CARD = RoundedCornerShape(10.dp)
@@ -89,11 +90,12 @@ private fun ProgressLine(source: PlayerSource, tint: Tint) {
     val latest by rememberUpdatedState(source)
     var progress by remember { mutableFloatStateOf(0f) }
     val owner = LocalLifecycleOwner.current
+    val tags = LocalContainer.current.tags.tags
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val duration = latest.duration
-                progress = if (duration > 0) (latest.position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                val duration = knownDuration(latest.duration, latest.cover, tags.value)
+                progress = progressOf(latest.position, duration)
                 delay(250)
             }
         }

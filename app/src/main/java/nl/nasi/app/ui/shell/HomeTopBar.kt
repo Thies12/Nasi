@@ -32,7 +32,7 @@ import nl.nasi.app.ui.common.LocalContainer
 
 /** Bovenbalk van de hoofdschermen: menu, persoon of samen, zoeken en tv. Instellingen staat in het zijmenu. */
 @Composable
-fun HomeTopBar() {
+fun HomeTopBar(speakers: Boolean = true) {
     val container = LocalContainer.current
     val actions = LocalActions.current
     val account by container.account.collectAsStateWithLifecycle()
@@ -49,7 +49,7 @@ fun HomeTopBar() {
                 }
             }
             IconButton(onClick = { actions.openPage(Routes.SEARCH_ALL) }) { Icon(Icons.Rounded.Search, "Zoeken") }
-            CastButton()
+            CastButton(speakers = speakers)
         }
         HorizontalDivider(thickness = 1.dp, color = lineColor())
     }

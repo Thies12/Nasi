@@ -22,7 +22,7 @@ private const val CHUNK_SIZE = 256 * 1024
 private const val TOKEN_BYTES = 24
 
 /**
- * Heel kleine HTTP-server voor de Chromecast. Geeft alleen wat met [add] is aangemeld, op een adres met een
+ * Heel kleine HTTP-server voor de tv of speaker. Geeft alleen wat met [add] is aangemeld, op een adres met een
  * willekeurige code, en alleen aan apparaten in hetzelfde subnet. Schrijft niets in een logboek.
  */
 class CastServer(
@@ -44,11 +44,12 @@ class CastServer(
         thread(isDaemon = true, name = "cast-server") { acceptLoop() }
     }
 
-    /** Meldt iets aan en geeft het adres voor de tv. */
-    fun add(content: CastContent): String {
+    /** Meldt iets aan en geeft het adres voor de tv. Sonos wil een [extension] achter het adres. */
+    fun add(content: CastContent, extension: String? = null): String {
         val token = ByteArray(TOKEN_BYTES).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         items[token] = content
-        return "http://${address.hostAddress}:$port/$token"
+        val suffix = extension?.let { ".$it" }.orEmpty()
+        return "http://${address.hostAddress}:$port/$token$suffix"
     }
 
     fun forgetAll() = items.clear()
@@ -114,9 +115,12 @@ class CastServer(
         return Request(first[0], first[1], range)
     }
 
-    /** Vergelijkt elke code volledig, zodat de tijd niets verraadt. */
+    /**
+     * De code staat vooraan; wat er na een punt of schuine streep komt (een naam) doet niet mee. Vergelijkt
+     * elke code volledig, zodat de tijd niets verraadt.
+     */
     private fun find(path: String): CastContent? {
-        val wanted = path.removePrefix("/").toByteArray()
+        val wanted = path.removePrefix("/").substringBefore('/').substringBefore('.').toByteArray()
         var found: CastContent? = null
         for ((token, content) in items) {
             if (MessageDigest.isEqual(token.toByteArray(), wanted)) found = content

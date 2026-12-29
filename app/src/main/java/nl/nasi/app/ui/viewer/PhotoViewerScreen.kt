@@ -100,7 +100,7 @@ private fun ViewerBar(photo: NasEntry, count: String) {
     Column(Modifier.fillMaxWidth().background(Retro.Ink.copy(alpha = 0.9f))) {
         Box(Modifier.statusBarsPadding()) {
             OpenTopBar("$count · ${photo.name}", Retro.Cream, actions::back) {
-                CastButton(tint = Retro.Cream)
+                CastButton(tint = Retro.Cream, speakers = false)
                 IconButton(onClick = { actions.download(listOf(photo)) }) {
                     Icon(Icons.Rounded.Download, "Downloaden", tint = Retro.Cream)
                 }

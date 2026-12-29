@@ -53,11 +53,12 @@ fun BackupScreen() {
     val albums = albumChoices(access)
     val snackbar = remember { SnackbarHostState() }
     BackupNotice(snackbar)
-    val asking = data.withStatus(BackupStatus.ASK).size
+    val asking = data.asked().size
     val trashed = data.withStatus(BackupStatus.TRASHED).size
 
     val status: LazyListScope.() -> Unit = {
         if (locked) item { LockedPanel() }
+        data.warning?.let { item { WarningPanel(it) } }
         item { StatusPanel(data, progress, locked) }
         item { EnableSwitch(data.settings.enabled, locked) { access = galleryAccess(context) } }
         if (access == GalleryAccess.PARTIAL) item { PartialPanel() }

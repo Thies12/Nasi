@@ -24,6 +24,9 @@ internal class SmbSessionHolder(private val account: NasAccount) {
         broken.drop()
     }
 
+    /** Zie [SmbLink.serverId]; verbindt als dat nog niet gebeurd is. */
+    fun serverId(): String? = current().serverId
+
     /** Voert [block] één keer uit. Nooit herhalen: geschikt voor schrijven. */
     fun <T> once(shareName: String, block: (DiskShare) -> T): T {
         val used = current()

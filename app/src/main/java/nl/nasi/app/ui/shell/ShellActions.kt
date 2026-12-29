@@ -2,12 +2,15 @@ package nl.nasi.app.ui.shell
 
 import androidx.navigation.NavHostController
 import nl.nasi.app.AppContainer
+import nl.nasi.app.data.library.VideoKind
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.ui.common.AppActions
 import nl.nasi.app.ui.common.Origin
+import nl.nasi.app.ui.common.displayName
 import nl.nasi.app.ui.document.canShowDocument
+import nl.nasi.app.ui.home.HomeKind
 
 /** Beslist wat er gebeurt als je ergens op tikt. */
 class ShellActions(
@@ -17,7 +20,9 @@ class ShellActions(
     override val openMenu: (() -> Unit)?,
     override val openSearch: (() -> Unit)?,
     private val showPlayer: () -> Unit,
+    private val selectTab: (HomeKind) -> Unit,
     private val notify: (String) -> Unit,
+    private val notifyUndo: (String, () -> Unit) -> Unit,
 ) : AppActions {
 
     override fun open(entry: NasEntry, siblings: List<NasEntry>, origin: Origin) {
@@ -57,6 +62,19 @@ class ShellActions(
     }
 
     override fun openPage(route: String) = navigate(route)
+
+    override fun openTab(kind: HomeKind) = selectTab(kind)
+
+    override fun chooseKind(folder: NasPath, kind: VideoKind?) {
+        val previous = container.kinds.choose(folder, kind)
+        val name = folder.displayName(container.account.value)
+        val text = when (kind) {
+            VideoKind.HOME -> "$name staat nu bij Thuisvideo's"
+            VideoKind.FILM -> "$name staat nu bij Films en series"
+            null -> "$name wordt weer automatisch ingedeeld"
+        }
+        notifyUndo(text) { container.kinds.choose(folder, previous) }
+    }
 
     override fun showTransfers() = navigate(Routes.TRANSFERS)
 

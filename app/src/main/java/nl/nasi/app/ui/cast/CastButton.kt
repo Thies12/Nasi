@@ -15,9 +15,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nasi.app.ui.common.LocalContainer
 
-/** De knop "Afspelen op tv". Niet zichtbaar op apparaten zonder Google Play-services. */
+/**
+ * De knop om te casten. Niet zichtbaar op apparaten zonder Google Play-services. [speakers] is onwaar bij video's
+ * en foto's: een speaker kan alleen muziek.
+ */
 @Composable
-fun CastButton(tint: Color = Color.Unspecified) {
+fun CastButton(tint: Color = Color.Unspecified, speakers: Boolean = true) {
     val state by LocalContainer.current.cast.state.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
     if (!state.available) return
@@ -29,7 +32,7 @@ fun CastButton(tint: Color = Color.Unspecified) {
             else -> MaterialTheme.colorScheme.onSurface
         }
         val icon = if (state.connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast
-        Icon(icon, "Afspelen op tv", tint = color)
+        Icon(icon, if (speakers) "Afspelen op tv of speaker" else "Afspelen op tv", tint = color)
     }
-    if (open) CastDialog { open = false }
+    if (open) CastDialog(speakers) { open = false }
 }

@@ -21,6 +21,12 @@ internal class SmbLink private constructor(
 
     val isAlive: Boolean get() = connection.isConnected
 
+    /** De vaste identiteit die de NAS bij het verbinden noemt; null als hij er geen heeft (alles nul). */
+    val serverId: String?
+        get() = connection.connectionContext.serverGuid
+            ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            ?.toString()
+
     @Synchronized
     fun share(name: String): DiskShare = shares.getOrPut(name.lowercase()) {
         val share = session.connectShare(name)

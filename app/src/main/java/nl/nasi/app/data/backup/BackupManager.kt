@@ -5,6 +5,7 @@ import androidx.work.ExistingWorkPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +20,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.nasi.app.data.nas.NasAccount
 import nl.nasi.app.data.nas.NasClient
+import nl.nasi.app.data.nas.NasEntry
+import nl.nasi.app.data.nas.NasException
 import nl.nasi.app.data.nas.NasPath
 import nl.nasi.app.data.nas.isReadOnly
-import java.io.File
 
 private const val STOP_TIMEOUT_MS = 10_000L
 private const val WATCH_TIMEOUT_MS = 5_000L
@@ -43,18 +45,22 @@ class BackupManager(
     private val client: () -> NasClient?,
     /** Er is iets veranderd op de NAS. */
     private val changed: () -> Unit,
+    /** Een bestand van de telefoon is net verstuurd. */
+    uploaded: (PhoneItem, NasEntry) -> Unit,
 ) {
     val gallery = PhoneGallery(context)
     private val scheduler = BackupScheduler(context)
     private val notifications = BackupNotifications(context)
-    private val runner = BackupRunner(context, gallery, notifications)
     private val trash = BackupTrash()
+    private val runner = BackupRunner(context, gallery, notifications, trash, uploaded)
     private val running = Mutex()
-    private val stores = HashMap<String, BackupStore>()
+    private val stores = BackupStores(context.filesDir)
+    /** Keuzes van de gebruiker, één voor één en in de volgorde waarin er getikt is. */
+    private val choices = Dispatchers.IO.limitedParallelism(1)
 
     /** Leeg als niemand ingelogd is. */
-    val data: StateFlow<BackupData> = account
-        .flatMapLatest { if (it == null) flowOf(BackupData()) else storeFor(it).data }
+    val data: StateFlow<BackupData> = combine(account, stores.revision) { who, _ -> who }
+        .flatMapLatest { if (it == null) flowOf(BackupData()) else stores.get(it).data }
         .flowOn(Dispatchers.IO)
         .stateIn(scope, SharingStarted.Eagerly, BackupData())
 
@@ -91,9 +97,21 @@ class BackupManager(
     /** Bij het starten van de app en na inloggen: zorgen dat de avondronde gepland staat. */
     fun start() {
         scope.launch(Dispatchers.IO) {
-            val settings = store()?.data?.value?.settings ?: return@launch
-            if (settings.enabled) scheduler.nightly(settings, ExistingWorkPolicy.KEEP) else scheduler.cancel()
+            identify()
+            val who = account.value ?: return@launch
+            val settings = stores.get(who).data.value.settings
+            when {
+                settings.enabled -> scheduler.keepPlanned(settings)
+                // Zonder bewaarde lijst (nieuw adres, NAS niet bereikbaar) is niet te zeggen dat hij uit staat.
+                stores.hasData(who) -> scheduler.cancel()
+            }
         }
+    }
+
+    /** Kijkt welke NAS dit is, over de verbinding die de app toch al heeft. Lukt dat niet, dan later weer. */
+    private fun identify(nas: NasClient? = client()) {
+        if (nas == null) return
+        runCatching { stores.identify(nas.account, nas.serverId()) { isOnNas(nas, it) } }
     }
 
     /** Bij uitloggen. De gegevens blijven, zodat opnieuw inloggen geen dubbele uploads geeft. */
@@ -108,7 +126,7 @@ class BackupManager(
     }
 
     fun setEnabled(enabled: Boolean) = change { store ->
-        store.settings { it.copy(enabled = enabled, lastError = null) }
+        store.update { it.copy(settings = it.settings.copy(enabled = enabled, lastError = null), warning = null) }
         if (enabled) scheduler.nightly(store.data.value.settings, ExistingWorkPolicy.REPLACE) else scheduler.cancel()
     }
 
@@ -140,7 +158,8 @@ class BackupManager(
             if (!nightly) message.value = "Niet ingelogd, dus er is niets bewaard."
             return RunResult.DONE
         }
-        val store = storeFor(nas.account)
+        identify(nas)
+        val store = stores.get(nas.account)
         if (!store.data.value.settings.enabled) return RunResult.DONE
         val before = store.data.value.records.size
         var uploaded = 0
@@ -170,33 +189,56 @@ class BackupManager(
         if (settings.enabled && !nas.account.isReadOnly()) message.value = manualNotice(settings, uploaded)
     }
 
-    internal fun planNext() {
-        val settings = store()?.data?.value?.settings ?: return
-        if (settings.enabled) scheduler.nightly(settings, ExistingWorkPolicy.APPEND_OR_REPLACE)
+    /**
+     * Plant de volgende avond. Is er nu niet te zien wat de gebruiker koos (geen account, of een adres dat nog
+     * niet herkend is), dan geldt de tijd [hour]:[minute] van de ronde die net klaar is.
+     */
+    internal fun planNext(hour: Int, minute: Int) {
+        val who = account.value
+        val settings = if (who != null && stores.hasData(who)) stores.get(who).data.value.settings
+        else BackupSettings(enabled = true, hour = hour, minute = minute)
+        if (settings.enabled) scheduler.append(settings)
     }
 
-    /** Staat een gevraagde foto weer op de telefoon, dan hoeft die vraag niet meer. */
-    fun recheck() = change { store ->
-        val access = galleryAccess(context)
-        if (access != GalleryAccess.NONE) {
-            val phone = gallery.read()
-            val albums = store.data.value.settings.albums.orEmpty().mapTo(HashSet()) { it.id }
-            val records = store.data.value.records
-            val plan = planBackup(phone.items, records, albums, access == GalleryAccess.FULL, phone.volumes)
-            store.replaceAll(plan.updated)
+    /**
+     * Staat een gevraagde foto weer op de telefoon, of niet meer op de NAS, dan hoeft die vraag niet meer.
+     */
+    fun recheck() {
+        scope.launch(Dispatchers.IO) {
+            identify()
+            val store = store() ?: return@launch
+            followPhone(store)
+            client()?.let { trash.dropMissing(it, store) }
             cancelAskWhenDone(store)
         }
     }
 
-    /** Deze blijven op de NAS staan. */
-    fun keep(records: List<BackupRecord>) = change { store ->
-        store.replaceAll(records.map { it to it.copy(status = BackupStatus.KEEP) })
-        cancelAskWhenDone(store)
+    private fun followPhone(store: BackupStore) {
+        val access = galleryAccess(context)
+        if (access == GalleryAccess.NONE) return
+        val phone = gallery.read()
+        val albums = store.data.value.settings.albums.orEmpty().mapTo(HashSet()) { it.id }
+        val records = store.data.value.records
+        val plan = planBackup(phone.items, records, albums, access == GalleryAccess.FULL, phone.volumes)
+        store.update { it.following(plan.updated) }
     }
 
-    /** [kept] blijft op de NAS staan, [remove] gaat naar de prullenbak. */
-    fun moveToTrash(remove: List<BackupRecord>, kept: List<BackupRecord>) = work { nas, store ->
-        store.replaceAll(kept.map { it to it.copy(status = BackupStatus.KEEP) })
+    /** Deze blijven op de NAS staan. */
+    fun keep(records: List<BackupRecord>) = choose { it.keeping(records.mapTo(HashSet()) { r -> r.nasPath }) }
+
+    /** Toch niet houden: er wordt weer naar gevraagd. */
+    fun unkeep(record: BackupRecord) = choose { it.unkeeping(setOf(record.nasPath)) }
+
+    private fun choose(change: (BackupData) -> BackupData) {
+        scope.launch(choices) {
+            val store = store() ?: return@launch
+            store.update(change)
+            cancelAskWhenDone(store)
+        }
+    }
+
+    /** [remove] gaat naar de prullenbak, voor zover er op dat moment nog naar gevraagd wordt. */
+    fun moveToTrash(remove: List<BackupRecord>) = work { nas, store ->
         val errors = trash.moveToTrash(nas, store, remove)
         cancelAskWhenDone(store)
         report(errors, "${remove.size - errors.size} naar de prullenbak.")
@@ -213,7 +255,7 @@ class BackupManager(
     }
 
     private fun cancelAskWhenDone(store: BackupStore) {
-        if (store.data.value.withStatus(BackupStatus.ASK).isEmpty()) notifications.cancelAsk()
+        if (store.data.value.asked().isEmpty()) notifications.cancelAsk()
     }
 
     /** Loopt door als het scherm dat erom vroeg verdwijnt. */
@@ -226,7 +268,7 @@ class BackupManager(
         scope.launch(Dispatchers.IO) {
             try {
                 val nas = client() ?: return@launch
-                action(nas, storeFor(nas.account))
+                action(nas, stores.get(nas.account))
                 changed()
             } catch (error: Exception) {
                 message.value = "Er ging iets mis."
@@ -236,11 +278,13 @@ class BackupManager(
         }
     }
 
-    private fun store(): BackupStore? = account.value?.let(::storeFor)
+    private fun store(): BackupStore? = account.value?.let(stores::get)
 
-    @Synchronized
-    private fun storeFor(account: NasAccount): BackupStore {
-        val name = backupFileName(account)
-        return stores.getOrPut(name) { BackupStore(File(context.filesDir, name)) }
+    /** Staat het bestand van [record] op de NAS. Kijkt alleen. */
+    private fun isOnNas(nas: NasClient, record: BackupRecord): Boolean = try {
+        nas.stat(record.nasPath).size == record.nasSize
+    } catch (error: NasException) {
+        if (error.reason != NasException.Reason.NOT_FOUND) throw error
+        false
     }
 }

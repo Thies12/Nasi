@@ -36,13 +36,19 @@ import nl.nasi.app.ui.common.LocalActions
 private const val MAX_SHOWN = 12
 
 /** Wat er onlangs geopend is en op dit scherm van deze share hoort. */
-fun recentFor(progress: Progress, share: String, kind: HomeKind): List<NasEntry> = progress.recent.filter { entry ->
+fun recentFor(
+    progress: Progress,
+    share: String,
+    kind: HomeKind,
+    /** Alleen deze bestanden; bij Film de gekozen helft. */
+    only: Set<NasPath>? = null,
+): List<NasEntry> = progress.recent.filter { entry ->
     val belongs = when (entry.kind) {
         FileKind.AUDIO -> HomeKind.MUSIC
         FileKind.VIDEO -> HomeKind.FILM
         else -> HomeKind.FILES
     }
-    !entry.isFolder && entry.path.share == share && belongs == kind
+    !entry.isFolder && entry.path.share == share && belongs == kind && (only == null || entry.path in only)
 }.take(MAX_SHOWN)
 
 /** Losse bestandstegels; bij video staat eronder hoe ver je was. */

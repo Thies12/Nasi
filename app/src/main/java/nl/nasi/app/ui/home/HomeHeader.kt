@@ -28,18 +28,19 @@ import nl.nasi.app.ui.shell.Routes
 /** De knoppen onder de titel, om alles op een andere manier te bekijken. */
 private fun browseButtons(kind: HomeKind): List<Pair<String, String>> = when (kind) {
     HomeKind.MUSIC -> listOf("Artiesten" to Routes.music(0), "Albums" to Routes.music(1), "Nummers" to Routes.music(2))
-    HomeKind.FILM -> listOf("Films" to Routes.videos(0), "Series" to Routes.videos(1), "Eigen video's" to Routes.videos(2))
-    HomeKind.FILES -> listOf(
-        "Foto's per maand" to Routes.photos(0),
-        "Fotoalbums" to Routes.photos(1),
-        "Alle mappen" to Routes.FOLDERS,
-    )
+    HomeKind.FILM -> listOf("Films" to Routes.videos(0), "Series" to Routes.videos(1), "Thuisvideo's" to Routes.videos(2))
+    // Foto's heeft eigen knoppen.
+    HomeKind.PHOTOS -> emptyList()
+    HomeKind.FILES -> listOf("Alle mappen" to Routes.FOLDERS)
 }
+
+/** Bij de thuisvideo's is er niets te kiezen tussen films en series: een platte lijst van alles. */
+private val HOME_BUTTONS = listOf("Alle thuisvideo's" to Routes.videos(2))
 
 /** Grote titel met de weergaveschakelaar ernaast en daaronder de bladerknoppen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeHeader(kind: HomeKind, pills: Boolean = true) {
+fun HomeHeader(kind: HomeKind, pills: Boolean = true, home: Boolean = false) {
     val actions = LocalActions.current
     Column {
         // Past de schakelaar niet naast de titel (grote letters), dan komt hij eronder.
@@ -48,23 +49,24 @@ fun HomeHeader(kind: HomeKind, pills: Boolean = true) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                kind.label,
+                if (home) "Thuisvideo's" else kind.label,
                 Modifier.align(Alignment.CenterVertically).semantics { heading() },
                 style = MaterialTheme.typography.displayMedium,
             )
-            ViewSwitch(kind, Modifier.align(Alignment.CenterVertically))
+            // Thuisvideo's staan altijd als mappen, nooit als banden.
+            if (!home) ViewSwitch(kind, Modifier.align(Alignment.CenterVertically))
         }
         if (pills) Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            browseButtons(kind).forEach { (label, route) -> Pill(label) { actions.openPage(route) } }
+            (if (home) HOME_BUTTONS else browseButtons(kind)).forEach { (label, route) -> Pill(label) { actions.openPage(route) } }
         }
     }
 }
 
 @Composable
-private fun Pill(label: String, onClick: () -> Unit) {
+internal fun Pill(label: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CircleShape,

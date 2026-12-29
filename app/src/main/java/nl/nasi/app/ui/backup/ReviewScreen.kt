@@ -46,12 +46,13 @@ fun ReviewScreen() {
     val data by backup.data.collectAsStateWithLifecycle()
     val busy by backup.busy.collectAsStateWithLifecycle()
     val failures by backup.failures.collectAsStateWithLifecycle()
-    val asked = data.withStatus(BackupStatus.ASK).sortedByDescending { it.taken }
-    // Blijft bewaard bij draaien.
-    var keptKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val asked = data.asked()
+    // Wat hier aangetikt is blijft in beeld zolang dit scherm open is; de keuze zelf is meteen bewaard.
+    var tapped by rememberSaveable { mutableStateOf(listOf<String>()) }
     var previewKey by rememberSaveable { mutableStateOf<String?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
-    val (kept, remove) = asked.partition { it.nasPath.toUriString() in keptKeys }
+    val kept = data.withStatus(BackupStatus.KEEP).filter { it.nasPath.toUriString() in tapped }
+    val shown = (asked + kept).sortedWith(compareByDescending<BackupRecord> { it.taken }.thenBy { it.nasPath.path })
     val snackbar = remember { SnackbarHostState() }
     BackupNotice(snackbar)
     LaunchedEffect(Unit) { backup.recheck() }
@@ -61,6 +62,13 @@ fun ReviewScreen() {
         else previewKey = record.nasPath.toUriString()
     }
 
+    fun toggle(record: BackupRecord) {
+        if (busy) return
+        val key = record.nasPath.toUriString()
+        if (key !in tapped) tapped = tapped + key
+        if (record.status == BackupStatus.KEEP) backup.unkeep(record) else backup.keep(listOf(record))
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = isWide(maxWidth, maxHeight)
         Scaffold(
@@ -68,44 +76,45 @@ fun ReviewScreen() {
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (!wide && asked.isNotEmpty()) {
-                    ReviewButtons(remove.size, kept.size, !busy, { backup.keep(asked) }) { confirming = true }
+                    ReviewButtons(asked.size, kept.size, !busy, { backup.keep(asked) }) { confirming = true }
                 }
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (asked.isEmpty()) {
+                if (shown.isEmpty()) {
                     Message(Icons.Rounded.CloudDone, "Niets te bekijken", "Er zijn geen foto's waar je iets over moet zeggen.")
                     return@Column
                 }
                 Row(Modifier.fillMaxSize()) {
-                    PhotoGrid(asked.size, wide, Modifier.weight(1f).fillMaxHeight()) {
+                    PhotoGrid(shown.size, wide, Modifier.weight(1f).fillMaxHeight()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("Deze staan niet meer op je telefoon. Tik op wat je wilt houden, houd vast om groot te zien.")
                         }
-                        items(asked, key = { it.nasPath.toUriString() }) { record ->
-                            val key = record.nasPath.toUriString()
+                        items(shown, key = { it.nasPath.toUriString() }) { record ->
                             PhotoTile(
                                 record = record,
-                                chosen = key in keptKeys,
+                                chosen = record.status == BackupStatus.KEEP,
                                 chosenLabel = "Houden",
-                                onClick = { keptKeys = if (key in keptKeys) keptKeys - key else keptKeys + key },
+                                onClick = { toggle(record) },
                                 onLongClick = { open(record) },
                                 error = failures[record.nasPath],
                             )
                         }
                     }
-                    if (wide) ReviewColumn(remove.size, kept.size, !busy, { backup.keep(asked) }) { confirming = true }
+                    if (wide && asked.isNotEmpty()) {
+                        ReviewColumn(asked.size, kept.size, !busy, { backup.keep(asked) }) { confirming = true }
+                    }
                 }
             }
         }
     }
 
-    asked.firstOrNull { it.nasPath.toUriString() == previewKey }?.let { PhotoPreview(it.entry()) { previewKey = null } }
+    shown.firstOrNull { it.nasPath.toUriString() == previewKey }?.let { PhotoPreview(it.entry()) { previewKey = null } }
     if (confirming) {
-        ConfirmTrash(remove.size, { confirming = false }) {
+        ConfirmTrash(asked.size, { confirming = false }) {
             confirming = false
-            backup.moveToTrash(remove, kept)
+            backup.moveToTrash(asked)
         }
     }
 }

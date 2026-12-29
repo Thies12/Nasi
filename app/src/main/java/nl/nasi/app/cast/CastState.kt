@@ -30,6 +30,10 @@ data class CastState(
     val connecting: String? = null,
     /** Bezig met koppelen aan een Nasi TV. */
     val pairing: PairingState? = null,
+    /** Verbonden met een speaker: video's en foto's gaan dan gewoon op de telefoon open. */
+    val audioOnly: Boolean = false,
+    /** Waarom het afspelen op de speaker stopte; blijft staan tot het getoond is. */
+    val notice: String? = null,
 ) {
     val connected: Boolean get() = deviceName != null
     val current: NasEntry? get() = queue.getOrNull(index)
@@ -38,8 +42,8 @@ data class CastState(
 /** "Verbinden met ..." begint. */
 fun CastState.startingWith(name: String): CastState = copy(connecting = name, message = null)
 
-fun CastState.connectedTo(name: String, volume: Float): CastState =
-    CastState(available = available, targets = targets, deviceName = name, volume = volume)
+fun CastState.connectedTo(name: String, volume: Float, audioOnly: Boolean = false): CastState =
+    CastState(available = available, targets = targets, deviceName = name, volume = volume, audioOnly = audioOnly)
 
 /** De poging mislukte; wat klaarstond verdwijnt uit beeld. Zonder lopende poging verandert er niets. */
 fun CastState.connectFailed(reason: String): CastState =
@@ -47,5 +51,5 @@ fun CastState.connectFailed(reason: String): CastState =
 
 /** Een sessie is voorbij. Loopt er al een nieuwe poging, dan blijft die staan. */
 fun CastState.ended(): CastState =
-    if (connecting != null) copy(deviceName = null)
+    if (connecting != null) copy(deviceName = null, audioOnly = false)
     else CastState(available = available, targets = targets, message = message)

@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 /** Wat de gebruiker in Instellingen kiest. */
 enum class ThemeMode(val label: String) { SYSTEM("Zoals je telefoon"), LIGHT("Licht"), DARK("Donker") }
 
-private val light = lightColorScheme(
+internal val lightColors = lightColorScheme(
     primary = Retro.Terracotta,
     onPrimary = Retro.Cream,
     primaryContainer = Retro.Terracotta,
@@ -41,10 +41,14 @@ private val light = lightColorScheme(
     outlineVariant = Color(0xFFCFC0A0),
     error = Color(0xFFA8241C),
     onError = Retro.Cream,
+    // Meldingen onderaan (snackbar): omgekeerd aan de pagina.
+    inverseSurface = Retro.Ink,
+    inverseOnSurface = Retro.Cream,
+    inversePrimary = Retro.Sand,
 )
 
 /** Donker is nachtblauw: donkere tinten van Navy, Petrol en Steel, met oranje als accent. */
-private val dark = darkColorScheme(
+internal val darkColors = darkColorScheme(
     primary = Retro.Orange,
     onPrimary = Retro.Ink,
     primaryContainer = Retro.Orange,
@@ -70,6 +74,9 @@ private val dark = darkColorScheme(
     outlineVariant = Color(0xFF2C516A),
     error = Color(0xFFFF8A7A),
     onError = Retro.Ink,
+    inverseSurface = Retro.Cream,
+    inverseOnSurface = Retro.Ink,
+    inversePrimary = Retro.Terracotta,
 )
 
 private val shapes = Shapes(
@@ -90,7 +97,7 @@ fun NasiTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Uni
     }
     CompositionLocalProvider(LocalDark provides isDark) {
         MaterialTheme(
-            colorScheme = if (isDark) dark else light,
+            colorScheme = if (isDark) darkColors else lightColors,
             shapes = shapes,
             typography = nasiTypography,
             content = content,

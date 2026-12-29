@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,25 +56,27 @@ import nl.nasi.app.ui.theme.Tint
 import nl.nasi.app.ui.theme.dimmed
 import nl.nasi.app.ui.theme.readable
 
-/** De drie grote knoppen onderaan. [route] is waar de tab begint. */
+/** De grote knoppen onderaan. [route] is waar de tab begint. */
 enum class Tab(val kind: HomeKind, val icon: ImageVector, val tint: Tint) {
     MUSIC(HomeKind.MUSIC, Icons.Rounded.MusicNote, Tint(Retro.Fuchsia, Retro.Cream, Retro.Mustard, Retro.Ink)),
     FILM(HomeKind.FILM, Icons.Rounded.Movie, Tint(Retro.Orange, Retro.Ink, Retro.Petrol, Retro.Cream)),
+    PHOTOS(HomeKind.PHOTOS, Icons.Rounded.PhotoLibrary, Tint(Retro.Avocado, Retro.Cream, Retro.Sand, Retro.Ink)),
     FILES(HomeKind.FILES, Icons.Rounded.Folder, Tint(Retro.Petrol, Retro.Cream, Retro.Orange, Retro.Ink));
 
     val route: String get() = Routes.home(kind)
 }
 
-/** Bij welk tabblad een scherm hoort; null als het bij alle drie kan horen. */
+/** Bij welk tabblad een scherm hoort; null als het bij elk tabblad kan horen. */
 fun tabOf(route: String?): Tab? = when (route) {
     Tab.MUSIC.route, Routes.MUSIC, Routes.ARTIST, Routes.ALBUM -> Tab.MUSIC
     Tab.FILM.route, Routes.VIDEOS, Routes.SERIES -> Tab.FILM
-    Tab.FILES.route, Routes.PHOTOS, Routes.FOLDERS -> Tab.FILES
+    Tab.PHOTOS.route, Routes.PHOTO_FOLDER -> Tab.PHOTOS
+    Tab.FILES.route, Routes.FOLDERS -> Tab.FILES
     else -> null
 }
 
 private val SHAPE = RoundedCornerShape(12.dp)
-private val SIDE = 6.dp
+private val SIDE = 2.dp
 private val EDGE = 4.dp
 private val LINE_WIDTH = 28.dp
 private val LINE_HEIGHT = 3.dp
@@ -157,6 +160,8 @@ private fun TabButton(
             color = color,
             fontSize = size,
             lineHeight = size * 1.3f,
+            // Met vier tabbladen past "Bestanden" anders niet op een smalle telefoon.
+            letterSpacing = 0.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false,

@@ -15,6 +15,15 @@ data class BackupProgress(val done: Int, val total: Int)
 
 private const val ASK_AGAIN_MS = 7L * 24 * 60 * 60 * 1000
 
+/** Bij deze fouten heeft doorgaan geen zin. */
+internal val STOPPING = setOf(
+    NasException.Reason.UNREACHABLE,
+    NasException.Reason.INTERRUPTED,
+    NasException.Reason.WRONG_LOGIN,
+    NasException.Reason.NO_SPACE,
+    NasException.Reason.SHARE_MISSING,
+)
+
 /** Hoe het uploaden afliep. [stopped] is de reden als niet alles geprobeerd is. */
 private class Uploads(var uploaded: Int = 0, var failed: Int = 0, var stopped: NasException.Reason? = null)
 
@@ -23,6 +32,9 @@ internal class BackupRunner(
     private val context: Context,
     private val gallery: PhoneGallery,
     private val notifications: BackupNotifications,
+    private val trash: BackupTrash,
+    /** Er staat een nieuw bestand op de NAS, met de gegevens zoals de NAS ze noemt. */
+    private val stored: (PhoneItem, NasEntry) -> Unit,
 ) {
     fun run(
         client: NasClient,
@@ -46,12 +58,29 @@ internal class BackupRunner(
             access == GalleryAccess.FULL,
             phone.volumes,
         )
-        store.replaceAll(plan.updated)
-        val uploads = upload(client, store, plan.new, onProgress, isStopped)
+        store.update { it.following(plan.updated) }
+        val checked = check(client, store, plan.loose, isStopped)
+        val uploads = upload(client, store, plan.new + checked.new, onProgress, isStopped)
+        uploads.failed += checked.failed
+        uploads.stopped = uploads.stopped ?: checked.stopped
         onUploaded(uploads.uploaded)
-        ask(store, plan.gone)
+        ask(client, store, plan.gone)
         if (uploads.uploaded > 0) notifications.done(uploads.uploaded)
         return finish(store, uploads)
+    }
+
+    /** Kijkt welke kandidaten echt een gehouden foto zijn en onthoudt dat, zodat het bij één keer blijft. */
+    private fun check(
+        client: NasClient,
+        store: BackupStore,
+        loose: List<LooseMatch>,
+        isStopped: () -> Boolean,
+    ): Checked {
+        val checked = checkLoose(loose, { isStopped() || !onWifi(context) }) { item, record ->
+            sameContent(item.size, { gallery.open(item) }, client, record.nasPath)
+        }
+        store.update { it.following(checked.confirmed) }
+        return checked
     }
 
     /** Is er nog niet gekozen, dan alleen de camera; dat wordt meteen vastgelegd. */
@@ -133,6 +162,8 @@ internal class BackupRunner(
         val target = gallery.open(item).use { input ->
             client.upload(folder, name, input, item.size, { written = it }, stop, item.taken)
         }
+        // Extra: mislukt dit, dan is de foto nog steeds bewaard.
+        runCatching { stored(item, client.stat(target)) }
         return record(item, target, written)
     }
 
@@ -141,16 +172,19 @@ internal class BackupRunner(
     )
 
     /** Verwijderde foto's op ASK zetten; niet elke avond opnieuw melden. */
-    private fun ask(store: BackupStore, gone: List<BackupRecord>) {
-        store.replaceAll(gone.map { it to it.copy(status = BackupStatus.ASK) })
+    private fun ask(client: NasClient, store: BackupStore, gone: List<BackupRecord>) {
+        store.update { it.asking(gone) }
+        // Eerst kijken of ze er nog zijn: over een verdwenen bestand komt geen melding.
+        trash.dropMissing(client, store)
         val data = store.data.value
-        val open = data.withStatus(BackupStatus.ASK).size
+        val open = data.asked().size
         if (open == 0) {
             notifications.cancelAsk()
             return
         }
         val now = System.currentTimeMillis()
-        if (gone.isEmpty() && now - data.lastAskAt < ASK_AGAIN_MS) return
+        val fresh = gone.mapTo(HashSet()) { it.nasPath }
+        if (data.asked().none { it.nasPath in fresh } && now - data.lastAskAt < ASK_AGAIN_MS) return
         notifications.ask(open)
         store.update { it.copy(lastAskAt = now) }
     }
@@ -176,16 +210,5 @@ internal class BackupRunner(
     private fun fail(store: BackupStore, message: String): RunResult {
         store.settings { it.copy(lastError = message) }
         return RunResult.DONE
-    }
-
-    private companion object {
-        /** Bij deze fouten heeft doorgaan geen zin. */
-        val STOPPING = setOf(
-            NasException.Reason.UNREACHABLE,
-            NasException.Reason.INTERRUPTED,
-            NasException.Reason.WRONG_LOGIN,
-            NasException.Reason.NO_SPACE,
-            NasException.Reason.SHARE_MISSING,
-        )
     }
 }

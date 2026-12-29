@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.nasi.app.BuildConfig
+import nl.nasi.app.cast.sonos.SonosDiscovery
+import nl.nasi.app.cast.sonos.SonosHttp
+import nl.nasi.app.cast.sonos.SonosLink
 import nl.nasi.app.data.library.TrackTags
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasClient
@@ -34,6 +37,10 @@ private const val CONNECT_FAILED = "Verbinden met de tv lukte niet. Staan beide 
 private const val NO_ANSWER = "De tv reageert niet. Kies het nog eens."
 private const val NO_WIFI = "Zet wifi aan: je telefoon en de tv moeten op dezelfde wifi zitten."
 private const val CANNOT_PLAY = "De tv kan dit bestand niet afspelen."
+private const val SPEAKER_CONNECT_FAILED = "Verbinden met de speaker lukte niet. Zit je telefoon op dezelfde wifi?"
+private const val SPEAKER_NO_ANSWER = "De speaker reageert niet. Kies het nog eens."
+private const val SPEAKER_NO_WIFI = "Zet wifi aan: je telefoon en de speaker moeten op dezelfde wifi zitten."
+private const val SPEAKER_CANNOT_PLAY = "De speaker kan dit bestandstype niet afspelen."
 
 /** Alles rond afspelen op de tv. Alleen op de main thread gebruiken. */
 class CastManager(
@@ -51,9 +58,12 @@ class CastManager(
 
     private var chromecasts = emptyList<CastTarget>()
     private var nasiTvs = emptyList<CastTarget>()
+    private var speakers = emptyList<CastTarget>()
     private val testTv = parseHostPort(BuildConfig.TV_TEST)
         ?.let { (host, port) -> FoundTv("test", "testtv", null, host, port) }
     private val testServe = parseHostPort(BuildConfig.TV_SERVE)
+    private val testSpeaker = parseHostPort(BuildConfig.SONOS_TEST)
+    private val speakerHttp = SonosHttp(bind = { lanIp().takeIf { testSpeaker == null } })
 
     private val discovery by lazy {
         TvDiscovery(app) { found ->
@@ -67,7 +77,18 @@ class CastManager(
     }
     private val nasi = NasiTvLink(app, scope, pairings, { id -> testTv?.takeIf { it.id == id } ?: discovery.find(id) }, this)
 
-    /** De gekozen tv. */
+    private val speakerSearch by lazy {
+        SonosDiscovery(app, scope, speakerHttp, testSpeaker) { found ->
+            speakers = found.map { CastTarget(it.id, it.name, speaker = true) }
+            publishTargets()
+        }
+    }
+    private val sonos: SonosLink = SonosLink(
+        scope, this, { speakerSearch.find(it) }, speakerHttp,
+        lan = { lanIp().takeIf { testServe == null } }, restrict = testServe == null,
+    )
+
+    /** De gekozen tv of speaker. */
     private var link: TvLink = chromecast
 
     private var server: CastServer? = null
@@ -94,12 +115,19 @@ class CastManager(
         }
     }
 
-    private fun publishTargets() = mutable.update { it.copy(targets = nasiTvs + chromecasts) }
+    private fun publishTargets() = mutable.update { it.copy(targets = nasiTvs + chromecasts + speakers) }
 
-    fun scan(active: Boolean) {
+    /** [withSpeakers] niet vanuit een video of foto: een speaker kan alleen muziek. */
+    fun scan(active: Boolean, withSpeakers: Boolean = false) {
         chromecast.scan(active)
         if (active) discovery.start() else discovery.stop()
+        if (active && withSpeakers) speakerSearch.start() else speakerSearch.stop()
     }
+
+    private fun lanIp(): InetAddress? = findLanAddress(app)?.address
+
+    /** De melding in woorden die bij het gekozen apparaat horen. */
+    private fun words(tv: String, speaker: String): String = if (link === sonos) speaker else tv
 
     private fun lanReady() = testServe != null || findLanAddress(app) != null
 
@@ -109,6 +137,11 @@ class CastManager(
         val target = state.value.targets.firstOrNull { it.id == id }
         val name = target?.name ?: "de tv"
         cancelPairing()
+        if (target?.speaker == true) {
+            link = sonos
+            startConnecting(target.name)
+            return sonos.connect(id)
+        }
         if (target?.nasi != true) {
             link = chromecast
             return chromecast.connect(id) { startConnecting(name) }
@@ -140,7 +173,7 @@ class CastManager(
         connectTimer = scope.launch {
             delay(CONNECT_TIMEOUT_MS)
             val slow = link
-            connectFailed(slow, CONNECT_FAILED)
+            connectFailed(slow, words(CONNECT_FAILED, SPEAKER_CONNECT_FAILED))
             // Komt de verbinding later toch, dan niet ineens beginnen.
             slow.disconnect()
         }
@@ -151,7 +184,7 @@ class CastManager(
         if (from !== link || state.value.connecting == null) return
         val waiting = pending
         dropAttempt()
-        mutable.update { it.connectFailed(reason ?: CONNECT_FAILED) }
+        mutable.update { it.connectFailed(reason ?: words(CONNECT_FAILED, SPEAKER_CONNECT_FAILED)) }
         if (waiting != null) {
             music.play(waiting.songs, waiting.start, waiting.shuffle)
             if (waiting.positionMs > 0) music.seekTo(waiting.positionMs)
@@ -186,7 +219,7 @@ class CastManager(
     }
 
     fun playVideo(path: NasPath, positionMs: Long) {
-        if (state.value.kind == FileKind.VIDEO && state.value.current?.path == path) return
+        if (state.value.audioOnly || state.value.kind == FileKind.VIDEO && state.value.current?.path == path) return
         val entry = NasEntry(path, false, 0, 0)
         val mimeType = castMimeType(path.name, nasiTv = link === nasi)
         if (mimeType == null) return refuse(FileKind.VIDEO, entry)
@@ -198,6 +231,7 @@ class CastManager(
             if (state.value.connecting != null) hold(MusicRequest(songs, start, positionMs, shuffle))
             return
         }
+        if (link === sonos) return playOnSpeaker(songs, start, positionMs, shuffle)
         val playable = songs.filter { castMimeType(it.name) != null }
         val wanted = songs.getOrNull(start)
         if (playable.isEmpty() || (!shuffle && wanted != null && castMimeType(wanted.name) == null)) {
@@ -205,15 +239,32 @@ class CastManager(
         }
         val ordered = if (shuffle) playable.shuffled() else playable
         val at = if (shuffle) 0 else ordered.indexOf(wanted).coerceAtLeast(0)
-        // Niet meer dan de tv en de server aankunnen.
+        loadSongs(ordered, at, positionMs)
+    }
+
+    /** Wat de speaker niet kan wordt overgeslagen, met een melding. */
+    private fun playOnSpeaker(songs: List<NasEntry>, start: Int, positionMs: Long, shuffle: Boolean) {
+        val choice = sonosChoice(if (shuffle) songs.shuffled() else songs, if (shuffle) 0 else start) { it.name }
+            ?: return refuse(FileKind.AUDIO, songs.getOrNull(start) ?: return)
+        val same = !shuffle && choice.songs[choice.start] == songs.getOrNull(start)
+        val note = when (choice.skipped) {
+            0 -> null
+            1 -> "1 nummer overgeslagen: de speaker kan dat bestandstype niet afspelen."
+            else -> "${choice.skipped} nummers overgeslagen: de speaker kan dat bestandstype niet afspelen."
+        }
+        loadSongs(choice.songs, choice.start, if (same) positionMs else 0, note)
+    }
+
+    /** Niet meer dan de tv of speaker en de server aankunnen. */
+    private fun loadSongs(ordered: List<NasEntry>, at: Int, positionMs: Long, note: String? = null) {
         val most = link.maxQueue
         val from = (at - most / 2).coerceIn(0, (ordered.size - most).coerceAtLeast(0))
         val window = ordered.drop(from).take(most)
-        load(FileKind.AUDIO, window, at - from, positionMs) { songs(window, at - from) }
+        load(FileKind.AUDIO, window, at - from, positionMs, note) { songs(window, at - from) }
     }
 
     fun showPhoto(entry: NasEntry) {
-        if (state.value.kind == FileKind.IMAGE && state.value.current?.path == entry.path) return
+        if (state.value.audioOnly || state.value.kind == FileKind.IMAGE && state.value.current?.path == entry.path) return
         load(FileKind.IMAGE, listOf(entry), 0, 0) { listOf(photo(entry)) }
     }
 
@@ -240,21 +291,23 @@ class CastManager(
         queue: List<NasEntry>,
         index: Int,
         positionMs: Long,
+        note: String? = null,
         build: CastItems.() -> List<MediaItem>,
     ) {
         if (!state.value.connected) return
         val nas = client() ?: return
         saveVideoPosition()
-        val http = serverForLan() ?: return say(NO_WIFI)
+        val http = serverForLan() ?: return say(words(NO_WIFI, SPEAKER_NO_WIFI))
         loading?.cancel()
         link.forget()
         mutable.update {
             it.copy(
-                kind = kind, queue = queue, index = index, message = null,
+                kind = kind, queue = queue, index = index, message = note,
                 title = queue[index].name.substringBeforeLast('.'), artist = "",
             )
         }
         val own = link === nasi
+        val speaker = link === sonos
         val known = if (own) knownTags() else emptyMap()
         val tint = tintFor(queue[index].path.parent ?: queue[index].path)
         loading = scope.launch {
@@ -262,7 +315,8 @@ class CastManager(
             http.forgetAll()
             val items = runCatching {
                 withContext(Dispatchers.IO) {
-                    CastItems(app, nas, http, rawCovers = own, known = { current(known, it) }).build()
+                    val known = { entry: NasEntry -> current(known, entry) }
+                    CastItems(app, nas, http, rawCovers = own, extensions = speaker, known = known).build()
                 }
             }.getOrNull()
             if (items == null) return@launch say("Dit bestand kan nu niet van de NAS gelezen worden.")
@@ -291,14 +345,14 @@ class CastManager(
             when (afterLoad(seen, attempt)) {
                 LoadStep.DONE -> return
                 LoadStep.RETRY -> attempt++
-                LoadStep.GIVE_UP -> return say(state.value.message ?: NO_ANSWER)
+                LoadStep.GIVE_UP -> return say(state.value.message ?: words(NO_ANSWER, SPEAKER_NO_ANSWER))
             }
         }
     }
 
     /** De server hoort bij het huidige wifi-adres en de gekozen tv; bij iets anders een nieuwe. */
     private fun serverForLan(): CastServer? {
-        val test = testServe?.takeIf { link === nasi }
+        val test = testServe?.takeIf { link !== chromecast }
         val lan = if (test != null) {
             LanAddress(InetAddress.getByName(test.first), 8)
         } else {
@@ -318,11 +372,13 @@ class CastManager(
         server?.forgetAll()
         mutable.update {
             it.copy(
-                kind = kind, queue = listOf(entry), index = 0, message = CANNOT_PLAY,
+                kind = kind, queue = listOf(entry), index = 0, message = words(CANNOT_PLAY, SPEAKER_CANNOT_PLAY),
                 title = entry.name.substringBeforeLast('.'), artist = "",
             )
         }
     }
+
+    fun noticeShown() = mutable.update { it.copy(notice = null) }
 
     private fun say(message: String?) = mutable.update { it.copy(message = message) }
 
@@ -345,7 +401,7 @@ class CastManager(
         videoEnd = null
         val waiting = pending
         dropAttempt()
-        mutable.update { it.connectedTo(name, volume) }
+        mutable.update { it.connectedTo(name, volume, audioOnly = from === sonos) }
         CastService.start(app)
         ticker?.cancel()
         ticker = scope.launch {
@@ -379,6 +435,8 @@ class CastManager(
             // Hier klaarzetten op dezelfde plek, maar niet ineens geluid maken.
             val local = music.state.value.queue.indexOfFirst { it.path == path }
             if (local >= 0) music.moveTo(local, position)
+            // Tijdens het casten gekozen: op de telefoon nog niet bekend.
+            else if (from === sonos) music.load(now.queue, now.index, position)
         }
     }
 
@@ -391,7 +449,8 @@ class CastManager(
         serverFor = null
         CastService.stop(app)
         expected = null
-        mutable.update { it.ended() }
+        val why = mutable.value.message.takeIf { from === sonos }
+        mutable.update { it.ended().copy(notice = why) }
     }
 
     override fun played(from: TvLink, index: Int, count: Int, title: String?, artist: String?, isPlaying: Boolean) {

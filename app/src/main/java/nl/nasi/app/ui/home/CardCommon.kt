@@ -40,10 +40,16 @@ internal fun pressLift(touches: MutableInteractionSource, name: String): Float {
     return lift
 }
 
-/** Tikken opent, lang indrukken toont de gewone maplijst. */
+/** Tikken opent, lang indrukken doet [onLongClick] of toont de gewone maplijst. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.cardClick(item: FolderItem, touches: MutableInteractionSource, onClick: () -> Unit): Modifier {
+internal fun Modifier.cardClick(
+    item: FolderItem,
+    touches: MutableInteractionSource,
+    longClickLabel: String,
+    onLongClick: (() -> Unit)?,
+    onClick: () -> Unit,
+): Modifier {
     val actions = LocalActions.current
     val description = "${item.title}, ${countLabel(item)}"
     return combinedClickable(
@@ -51,7 +57,7 @@ internal fun Modifier.cardClick(item: FolderItem, touches: MutableInteractionSou
         indication = null,
         onClickLabel = "Openen",
         onClick = onClick,
-        onLongClickLabel = "Als lijst",
-        onLongClick = { actions.openFolder(item.path) },
+        onLongClickLabel = longClickLabel,
+        onLongClick = onLongClick ?: { actions.openFolder(item.path) },
     ).semantics(mergeDescendants = true) { contentDescription = description }
 }
