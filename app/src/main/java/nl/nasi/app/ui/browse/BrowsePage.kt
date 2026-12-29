@@ -63,7 +63,7 @@ fun BrowsePage(title: String, chips: List<Chip>, initial: Int = 0, speakers: Boo
     val holder = rememberSaveableStateHolder()
     val share = currentShare() ?: return
 
-    Scaffold(topBar = { HomeTopBar(speakers = speakers, back = true) }) { padding ->
+    Scaffold(topBar = { HomeTopBar(speakers = speakers) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             PageTitle(title)
             Chips(chips.map { it.label }, chip) { chip = it }

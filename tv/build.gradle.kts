@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Ondertekenen kan alleen als keystore.properties in de hoofdmap staat.
-val keystoreFile = rootProject.file("keystore.properties")
+// Ondertekenen kan alleen als keystore.properties in de hoofdmap staat, of met -Pnasi.keystore=<pad>.
+val keystoreFile = rootProject.file(findProperty("nasi.keystore") ?: "keystore.properties")
 val keystore = Properties().apply {
     if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
 }
@@ -27,7 +27,7 @@ android {
     signingConfigs {
         if (keystoreFile.exists()) {
             create("release") {
-                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storeFile = keystoreFile.resolveSibling(keystore.getProperty("storeFile"))
                 storePassword = keystore.getProperty("storePassword")
                 keyAlias = keystore.getProperty("keyAlias")
                 keyPassword = keystore.getProperty("keyPassword")

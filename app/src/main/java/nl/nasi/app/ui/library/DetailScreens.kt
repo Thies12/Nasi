@@ -56,7 +56,7 @@ import nl.nasi.app.ui.common.formatTime
 
 @Composable
 private fun DetailPage(title: String, speakers: Boolean = true, content: @Composable () -> Unit) {
-    Scaffold(topBar = { HomeTopBar(speakers = speakers, back = true) }) { padding ->
+    Scaffold(topBar = { HomeTopBar(speakers = speakers) }) { padding ->
         Column(Modifier.padding(padding)) {
             PageTitle(title)
             content()

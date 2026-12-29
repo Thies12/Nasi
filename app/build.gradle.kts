@@ -9,8 +9,8 @@ plugins {
 
 val UPDATE_API = "https://api.github.com/repos/Thies12/Nasi"
 
-// Ondertekenen kan alleen als keystore.properties in de hoofdmap staat.
-val keystoreFile = rootProject.file("keystore.properties")
+// Ondertekenen kan alleen als keystore.properties in de hoofdmap staat, of met -Pnasi.keystore=<pad>.
+val keystoreFile = rootProject.file(findProperty("nasi.keystore") ?: "keystore.properties")
 val keystore = Properties().apply {
     if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
 }
@@ -26,8 +26,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Met -Pnasi.versionCode / -Pnasi.versionName maak je een testuitgave voor de updatefunctie.
-        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 7
-        versionName = findProperty("nasi.versionName") as String? ?: "1.4.0"
+        versionCode = (findProperty("nasi.versionCode") as String?)?.toInt() ?: 8
+        versionName = findProperty("nasi.versionName") as String? ?: "1.4.1"
         buildConfigField("String", "UPDATE_API", "\"$UPDATE_API\"")
         // Chromecast staat aan; met -Pnasi.cast=false bouw je zonder.
         buildConfigField("boolean", "READ_ONLY", "false")
@@ -42,7 +42,7 @@ android {
     signingConfigs {
         if (keystoreFile.exists()) {
             create("release") {
-                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storeFile = keystoreFile.resolveSibling(keystore.getProperty("storeFile"))
                 storePassword = keystore.getProperty("storePassword")
                 keyAlias = keystore.getProperty("keyAlias")
                 keyPassword = keystore.getProperty("keyPassword")

@@ -59,7 +59,7 @@ fun FileGroupScreen(group: FileGroup) {
         }
     }
 
-    Scaffold(topBar = { HomeTopBar(speakers = false, back = true) }) { padding ->
+    Scaffold(topBar = { HomeTopBar(speakers = false) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             PageTitle(group.label)
             FilterField(query) { query = it }

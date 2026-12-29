@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +60,7 @@ import nl.nasi.app.ui.browse.SongLineAbove
 import nl.nasi.app.ui.browse.follow
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.LocalContainer
+import nl.nasi.app.ui.common.BackButton
 import nl.nasi.app.ui.common.Message
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.common.displayName
@@ -122,11 +124,15 @@ fun SearchScreen(within: NasPath?) {
     Scaffold(
         topBar = {
             // Overal zoeken gebeurt in één share: de schakelaar staat erbij.
-            if (within == null) HomeTopBar(back = true, search = false) else NasiTopBar(title, back = true, search = false)
+            if (within == null) HomeTopBar(search = false) else NasiTopBar(title, back = true, search = false)
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            SearchField(query) { query = it }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // In een map zoeken heeft de pijl al in de bovenbalk.
+                if (within == null) Box(Modifier.padding(start = 4.dp)) { BackButton() }
+                SearchField(query, Modifier.weight(1f)) { query = it }
+            }
             if (query.isBlank()) {
                 if (within == null) BeforeTyping { query = it }
                 else Message(Icons.Rounded.Search, "Zoek in deze map", "Ook in de mappen eronder.")
@@ -190,12 +196,12 @@ private fun group(
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+private fun SearchField(query: String, modifier: Modifier, onChange: (String) -> Unit) {
     val focus = LocalFocusManager.current
     OutlinedTextField(
         value = query,
         onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         placeholder = { Text("Titel, artiest, map…") },
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = if (query.isEmpty()) null else ({
