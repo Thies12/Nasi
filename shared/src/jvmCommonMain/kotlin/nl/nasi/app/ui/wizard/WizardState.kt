@@ -2,7 +2,18 @@ package nl.nasi.app.ui.wizard
 
 import nl.nasi.app.data.nas.NasShare
 
-enum class WizardStep { WELCOME, FIND, LOGIN, SHARES, NOTIFICATIONS, DONE }
+enum class WizardStep { WELCOME, FIND, LOGIN, SHARES, NOTIFICATIONS, PIN, DONE }
+
+/**
+ * Waar je uitkomt als je van [from] naar [target] gaat: stappen die niet [asked] worden gaan over, heen en
+ * terug. De eerste en laatste stap moeten altijd gevraagd worden.
+ */
+internal fun reachableStep(target: WizardStep, from: WizardStep, asked: (WizardStep) -> Boolean): WizardStep {
+    val direction = if (from > target) -1 else 1
+    var step = target
+    while (!asked(step)) step = WizardStep.entries[step.ordinal + direction]
+    return step
+}
 
 sealed interface ShareCheck {
     data object Unknown : ShareCheck

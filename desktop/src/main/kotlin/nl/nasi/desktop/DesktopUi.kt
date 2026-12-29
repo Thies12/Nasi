@@ -99,6 +99,12 @@ object DesktopUi : PlatformUi {
         LaunchedEffect(Unit) { model.go(WizardStep.DONE) }
     }
 
+    /** Geen pincode op Windows. */
+    @Composable
+    override fun PinStep(scope: ColumnScope, model: WizardViewModel) {
+        LaunchedEffect(Unit) { model.go(WizardStep.DONE) }
+    }
+
     /** Bijvoorbeeld "192.168.1"; virtuele netwerken en VPN's tellen niet. */
     private fun subnet(): String? = runCatching {
         NetworkInterface.getNetworkInterfaces().asSequence()

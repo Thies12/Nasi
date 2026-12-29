@@ -75,6 +75,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val container = (application as NasiApp).container
+        // Eerst het slot, zodat het eerste beeld al klopt.
+        container.lock.refresh()
         if (container.account.value != null) container.music.connect()
+    }
+
+    /** Vanaf nu telt het uur van het slot. */
+    override fun onStop() {
+        (application as NasiApp).container.lock.touch()
+        super.onStop()
     }
 }

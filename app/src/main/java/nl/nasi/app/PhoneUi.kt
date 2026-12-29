@@ -24,6 +24,7 @@ import nl.nasi.app.ui.cast.PhoneCastButton
 import nl.nasi.app.ui.common.PlatformUi
 import nl.nasi.app.ui.update.PhoneUpdateBanner
 import nl.nasi.app.ui.wizard.PhoneNotificationsStep
+import nl.nasi.app.ui.wizard.PhonePinStep
 import nl.nasi.app.ui.wizard.WizardViewModel
 
 private const val VPN_PACKAGE = "com.tailscale.ipn"
@@ -76,6 +77,9 @@ object PhoneUi : PlatformUi {
     @Composable
     override fun NotificationsStep(scope: ColumnScope, model: WizardViewModel) =
         with(scope) { PhoneNotificationsStep(model) }
+
+    @Composable
+    override fun PinStep(scope: ColumnScope, model: WizardViewModel) = PhonePinStep(model)
 
     private fun openVpnApp(context: Context) {
         val app = context.packageManager.getLaunchIntentForPackage(VPN_PACKAGE)

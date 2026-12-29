@@ -115,6 +115,7 @@ class DesktopContainer : Container {
     override val playing: Flow<NasPath?> = playingHere
     override val hasBackup = false
     override val asksNotifications = false
+    override val asksPin = false
 
     init {
         if (Mpv.available) VideoPictures.grab = FrameGrabber { videoPlaying }::grab

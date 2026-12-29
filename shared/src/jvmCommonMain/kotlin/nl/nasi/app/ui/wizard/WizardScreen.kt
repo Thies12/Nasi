@@ -58,7 +58,7 @@ fun WizardScreen() {
         }
         CompositionLocalProvider(LocalWizardCard provides card) {
             Column(frame) {
-                Header(state.step, model::back)
+                Header(state.step, model.steps, model::back)
                 AnimatedContent(
                     targetState = state.step,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -86,6 +86,7 @@ private fun StepPage(step: WizardStep, state: WizardState, model: WizardViewMode
                 WizardStep.LOGIN -> LoginStep(state, model)
                 WizardStep.SHARES -> SharesStep(state, model)
                 WizardStep.NOTIFICATIONS -> NotificationsStep(model)
+                WizardStep.PIN -> PinStep(model)
                 WizardStep.DONE -> DoneStep(state, model)
             }
         }
@@ -93,9 +94,10 @@ private fun StepPage(step: WizardStep, state: WizardState, model: WizardViewMode
 }
 
 @Composable
-private fun Header(step: WizardStep, onBack: () -> Unit) {
-    val number = step.ordinal + 1
-    val total = WizardStep.entries.size
+private fun Header(step: WizardStep, steps: List<WizardStep>, onBack: () -> Unit) {
+    // Een overgeslagen stap kan heel even in beeld zijn: dan telt de volgende.
+    val number = steps.count { it < step } + 1
+    val total = steps.size
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (step > WizardStep.WELCOME) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Terug") }

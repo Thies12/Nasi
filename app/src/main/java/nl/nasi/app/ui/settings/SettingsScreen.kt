@@ -59,6 +59,7 @@ import nl.nasi.app.ui.backup.BackupSettingsRow
 import nl.nasi.app.ui.common.LocalActions
 import nl.nasi.app.ui.common.NasiTopBar
 import nl.nasi.app.ui.common.formatDate
+import nl.nasi.app.ui.lock.LockRows
 import nl.nasi.app.ui.theme.ThemeMode
 import nl.nasi.app.ui.update.UpdateBanner
 
@@ -83,6 +84,8 @@ private fun OneColumn() {
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     AccountRows()
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    LockRows()
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
     StorageRows()
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     UpdateRows()
@@ -98,6 +101,7 @@ private fun Columns() {
             Group { BackupSettingsRow() }
             Group { ThemeRows() }
             Group { AccountRows() }
+            Group { LockRows() }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Group { StorageRows() }

@@ -19,6 +19,11 @@ import nl.nasi.app.cast.CastManager
 import nl.nasi.app.cast.TvPairings
 import android.content.Context
 import android.os.BatteryManager
+import android.os.SystemClock
+import android.provider.Settings
+import nl.nasi.app.data.lock.AppLock
+import nl.nasi.app.data.lock.LockStore
+import nl.nasi.app.data.lock.Moment
 import android.util.Size
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +69,10 @@ class AppContainer(context: Context) : Container {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val accountStore = AccountStore(AndroidPrefs(app, "account")) { PasswordCipher() }
+    /** Pincode of vingerafdruk; open tot een uur na het laatste gebruik. */
+    val lock = AppLock(LockStore(AndroidPrefs(app, "lock")) { PasswordCipher("nasi_lock") }) {
+        Moment(Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0), SystemClock.elapsedRealtime())
+    }
     override val progressStore = ProgressStore(AndroidPrefs(app, "progress"))
     override val uiPrefs = UiPrefs(AndroidPrefs(app, "ui"))
     /** Zelf gekozen mappen met films of thuisvideo's. */
@@ -129,6 +138,7 @@ class AppContainer(context: Context) : Container {
 
     override val hasBackup = true
     override val asksNotifications = true
+    override val asksPin = true
 
     override fun isReadOnly(account: NasAccount): Boolean = account.isReadOnly()
 
@@ -241,8 +251,11 @@ class AppContainer(context: Context) : Container {
         val old = client
         client = null
         currentAccount.value = null
-        old?.close()
+        // Eerst het account weg en dan pas het slot, en allebei voor het trage afmelden bij de NAS. Anders kan
+        // iemand de app halverwege afbreken en met het oude account een nieuwe pincode kiezen.
         accountStore.clear()
+        lock.clear()
+        old?.close()
         progressStore.clear()
         clearCache()
     }

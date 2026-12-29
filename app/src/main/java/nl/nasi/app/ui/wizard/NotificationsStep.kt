@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun ColumnScope.PhoneNotificationsStep(model: WizardViewModel) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        model.go(WizardStep.DONE)
+        model.go(WizardStep.PIN)
     }
     StepTitle("Meldingen", "Met een melding zie je hoe ver een upload of download is, ook als de app dicht is.")
     PushDown()
@@ -22,8 +22,8 @@ fun ColumnScope.PhoneNotificationsStep(model: WizardViewModel) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            model.go(WizardStep.DONE)
+            model.go(WizardStep.PIN)
         }
     }
-    TextButton(onClick = { model.go(WizardStep.DONE) }, Modifier.fillMaxWidth()) { Text("Overslaan") }
+    TextButton(onClick = { model.go(WizardStep.PIN) }, Modifier.fillMaxWidth()) { Text("Overslaan") }
 }

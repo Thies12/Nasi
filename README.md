@@ -5,6 +5,9 @@ een NAS met SMB te bekijken, te uploaden en te downloaden. Iedereen logt in met 
 
 ## Wat de app doet
 
+- Op Android zit er een slot op de app: een pincode van 4 cijfers, of je vingerafdruk. Zolang je de
+  app gebruikt blijft hij open; hij gaat op slot als je hem een uur niet gebruikt hebt. Na 5 foute pogingen moet je steeds langer wachten. Code vergeten? Dan log je opnieuw in met je
+  NAS-account.
 - Zoeken in alles (of in één map): titels, artiesten, albums, series, mappen en documenten, ook met een
   tikfout of zonder accenten.
 - Onderaan Muziek, Film, Foto's en Bestanden, met een schakelaar tussen je eigen map en de gezamenlijke. Tablet: een
@@ -110,7 +113,8 @@ libmpv is eigen code; er zit geen GPL-code in Nasi.
 ## Eerste keer instellen
 
 De instelhulp loopt door: welkom, NAS zoeken (of het adres typen), inloggen, mappen controleren,
-meldingen en klaar. Buitenshuis heb je een VPN naar het thuisnetwerk nodig (bijvoorbeeld Tailscale).
+meldingen, een pincode kiezen (alleen op Android) en klaar.
+Buitenshuis heb je een VPN naar het thuisnetwerk nodig (bijvoorbeeld Tailscale).
 Zet de SMB-poort nooit open naar internet.
 
 ## Updates

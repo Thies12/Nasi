@@ -54,13 +54,16 @@ class WizardViewModel(
         saved["shared"] = now.sharedShare
     }
 
-    fun go(step: WizardStep) = change { it.copy(step = skipped(step, it.step), error = null, busy = false) }
+    fun go(step: WizardStep) =
+        change { it.copy(step = reachableStep(step, it.step, ::asked), error = null, busy = false) }
 
-    /** Waar niet om meldingen gevraagd wordt, gaat die stap over, heen en terug. */
-    private fun skipped(step: WizardStep, from: WizardStep): WizardStep = when {
-        step != WizardStep.NOTIFICATIONS || container.asksNotifications -> step
-        from > step -> WizardStep.SHARES
-        else -> WizardStep.DONE
+    /** De stappen die dit apparaat laat zien. */
+    val steps: List<WizardStep> get() = WizardStep.entries.filter(::asked)
+
+    private fun asked(step: WizardStep): Boolean = when (step) {
+        WizardStep.NOTIFICATIONS -> container.asksNotifications
+        WizardStep.PIN -> container.asksPin
+        else -> true
     }
 
     fun back() {

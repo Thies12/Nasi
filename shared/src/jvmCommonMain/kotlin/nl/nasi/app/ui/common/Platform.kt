@@ -42,6 +42,9 @@ interface PlatformUi {
 
     @Composable
     fun NotificationsStep(scope: ColumnScope, model: WizardViewModel)
+
+    @Composable
+    fun PinStep(scope: ColumnScope, model: WizardViewModel)
 }
 
 val LocalPlatform = staticCompositionLocalOf<PlatformUi> { error("Geen PlatformUi") }

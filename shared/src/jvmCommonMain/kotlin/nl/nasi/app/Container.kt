@@ -42,6 +42,9 @@ interface Container {
     /** Of na het instellen nog om meldingen gevraagd wordt. */
     val asksNotifications: Boolean
 
+    /** Of de instelhulp op dit apparaat een pincode laat kiezen. */
+    val asksPin: Boolean
+
     fun requireClient(): NasClient
 
     /** Waar als deze versie op deze NAS alleen mag kijken. */
