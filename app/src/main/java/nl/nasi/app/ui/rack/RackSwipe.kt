@@ -17,8 +17,8 @@ import kotlinx.coroutines.launch
 import nl.nasi.app.ui.open.motionOn
 
 /** Zoveel van de breedte of hoogte vegen is één doosje verder. */
-private const val SIDE_STEP = 0.08f
-private const val UP_STEP = 0.038f
+private const val SIDE_STEP = 0.096f
+private const val UP_STEP = 0.046f
 
 /**
  * Bladeren door de bak: naar links vegen is volgende, naar rechts vorige; omlaag slepen is ook volgende.

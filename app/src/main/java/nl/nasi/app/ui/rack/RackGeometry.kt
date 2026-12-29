@@ -26,8 +26,8 @@ data class RackGeometry(val areaWidth: Float, val areaHeight: Float, val film: B
     }
     val height: Float = if (film) width * 1.7f else width
     val spine: Float = width * if (film) 0.18f else 0.09f
-    private val stepX: Float = areaWidth * 0.045f
-    val stepY: Float = areaHeight * 0.038f
+    private val stepX: Float = areaWidth * 0.054f
+    val stepY: Float = areaHeight * 0.046f
     private val top: Float = (areaHeight - height - SKEW * width) * 0.55f
     // Een grote bak begint verder naar links, zodat het gekozene vrij kan uitschuiven zonder eraf te vallen.
     private val left: Float = areaWidth * if (big) 0.06f else 0.13f
