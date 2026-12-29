@@ -146,7 +146,7 @@ class Speaker:
 
     def control(self, name, arguments):
         if name == "GetPositionInfo":
-            return {"TrackURI": self.uri, "RelTime": clock(self.position()), "TrackDuration": clock(self.duration)}
+            return {"TrackURI": self.uri, "RelTime": clock(self.position()), "TrackDuration": clock(0 if self.options.no_duration else self.duration)}
         if name == "GetTransportInfo":
             return {"CurrentTransportState": self.state, "CurrentTransportStatus": "OK", "CurrentSpeed": "1"}
         if name == "GetGroupVolume":
@@ -245,6 +245,7 @@ def main():
     parser.add_argument("--port", type=int, default=1400)
     parser.add_argument("--duration", type=float, default=0, help="elk nummer duurt zoveel seconden")
     parser.add_argument("--refuse", action="append", default=[], help="extensie die geweigerd wordt, bijv. flac")
+    parser.add_argument("--no-duration", action="store_true", help="meld geen duur, zoals een echte Sonos vaak doet")
     options = parser.parse_args()
     speaker = Speaker(options)
     server = ThreadingHTTPServer((options.host, options.port), handler(speaker))

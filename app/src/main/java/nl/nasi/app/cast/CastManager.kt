@@ -308,19 +308,22 @@ class CastManager(
         }
         val own = link === nasi
         val speaker = link === sonos
-        val known = if (own) knownTags() else emptyMap()
+        // Een speaker heeft de duur van ons nodig; staat die er niet bij, dan het bestand zelf lezen.
+        val known = when {
+            own -> knownTags()
+            speaker -> knownTags().filterValues { (it.durationMs ?: 0) > 0 }
+            else -> emptyMap()
+        }
         val tint = tintFor(queue[index].path.parent ?: queue[index].path)
         loading = scope.launch {
             // Oude adressen werken niet meer zodra er iets nieuws speelt.
             http.forgetAll()
+            val maker = CastItems(app, nas, http, own, speaker) { current(known, it) }
             val items = runCatching {
-                withContext(Dispatchers.IO) {
-                    val known = { entry: NasEntry -> current(known, entry) }
-                    CastItems(app, nas, http, rawCovers = own, extensions = speaker, known = known).build()
-                }
+                withContext(Dispatchers.IO) { maker.build() }
             }.getOrNull()
             if (items == null) return@launch say("Dit bestand kan nu niet van de NAS gelezen worden.")
-            deliver(TvQueue(items, kind, index, positionMs, tint))
+            deliver(TvQueue(items, kind, index, positionMs, tint) { maker.length(queue[it]) })
         }
     }
 

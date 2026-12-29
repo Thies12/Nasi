@@ -5,7 +5,15 @@ import nl.nasi.app.ui.theme.Tint
 import java.net.InetAddress
 
 /** Wat er naar de tv gaat. */
-class TvQueue(val items: List<MediaItem>, val kind: nl.nasi.app.data.nas.FileKind, val index: Int, val positionMs: Long, val tint: Tint)
+class TvQueue(
+    val items: List<MediaItem>,
+    val kind: nl.nasi.app.data.nas.FileKind,
+    val index: Int,
+    val positionMs: Long,
+    val tint: Tint,
+    /** Leest de duur van een nummer alsnog uit het bestand; 0 als dat niet lukt. Blokkeert. */
+    val lengthOf: (Int) -> Long = { 0 },
+)
 
 /** De tv achter [CastManager]: een Chromecast of een tv met Nasi TV. Alleen op de main thread. */
 interface TvLink {

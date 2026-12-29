@@ -125,6 +125,27 @@ class SonosLinkIntegrationTest {
         until("tweede") { speaker.uri == tracks[1].url && speaker.state == "PLAYING" && events.index == 1 }
     }
 
+    @Test fun knowsTheLengthWhenTheSpeakerDoesNot() {
+        speaker.length = "0:00:00"
+        onMain { link.connect("sonos:A") }
+        until("verbonden") { events.connected }
+        // Het eerste nummer heeft zijn duur al, die van de andere wordt pas gelezen als het nodig is.
+        val queue = listOf(tracks[0].copy(durationMs = 60_000), tracks[1], tracks[2])
+        onMain { link.send(queue, 0, 0) { if (it.url == tracks[1].url) 90_000 else 0 } }
+        until("speelt") { speaker.state == "PLAYING" && speaker.next == tracks[1].url }
+        assertTrue("duration=\"0:01:00\"" in speaker.metadata)
+        assertEquals(60_000L, link.duration)
+        onMain { link.seekTo(30_000) }
+        until("gespoeld") { speaker.seconds == 30 && link.position >= 30_000 }
+
+        // Ook het einde wordt nu herkend.
+        speaker.seconds = 58
+        Thread.sleep(150)
+        speaker.state = "STOPPED"
+        until("tweede") { speaker.uri == tracks[1].url && events.index == 1 && link.duration == 90_000L }
+        assertTrue("duration=\"0:01:30\"" in speaker.metadata)
+    }
+
     @Test fun skipsWhatTheSpeakerRefuses() {
         speaker.refuses = { it == tracks[0].url }
         onMain { link.connect("sonos:A") }

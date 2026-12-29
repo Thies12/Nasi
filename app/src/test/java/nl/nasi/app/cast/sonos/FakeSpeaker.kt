@@ -18,6 +18,10 @@ class FakeSpeaker : Closeable {
     @Volatile var seconds = 0
     @Volatile var volume = 20
 
+    /** Een echte Sonos zegt hier vaak 0:00:00. */
+    @Volatile var length = "0:01:00"
+    @Volatile var metadata = ""
+
     /** Adressen die hij weigert. */
     @Volatile var refuses: (String) -> Boolean = { false }
 
@@ -62,6 +66,7 @@ class FakeSpeaker : Closeable {
                 val wanted = arguments.getValue("CurrentURI")
                 if (refuses(wanted)) return null
                 uri = wanted
+                metadata = arguments.getValue("CurrentURIMetaData")
                 next = ""
                 seconds = 0
                 state = "STOPPED"
@@ -74,7 +79,7 @@ class FakeSpeaker : Closeable {
             "SetGroupVolume" -> volume = arguments.getValue("DesiredVolume").toInt()
             "GetGroupVolume" -> return mapOf("CurrentVolume" to "$volume")
             "GetPositionInfo" -> return mapOf(
-                "TrackURI" to uri, "RelTime" to formatClock(seconds * 1000L), "TrackDuration" to "0:01:00",
+                "TrackURI" to uri, "RelTime" to formatClock(seconds * 1000L), "TrackDuration" to length,
             )
             "GetTransportInfo" -> return mapOf("CurrentTransportState" to state, "CurrentTransportStatus" to "OK")
         }

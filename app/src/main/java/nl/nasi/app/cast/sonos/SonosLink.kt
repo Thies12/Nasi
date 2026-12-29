@@ -13,6 +13,7 @@ import nl.nasi.app.cast.TvLink
 import nl.nasi.app.cast.TvQueue
 import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 private const val MAX_QUEUE = 500
@@ -68,6 +69,11 @@ class SonosLink(
     /** Alle adressen die naar deze speaker gestuurd zijn. */
     private val ours = HashSet<String>()
 
+    /** De duur per adres, voor nummers waarbij die nog niet bekend was. */
+    private val lengths = ConcurrentHashMap<String, Long>()
+
+    @Volatile private var measure: (SonosTrack) -> Long = { 0 }
+
     /** Null zolang er niets van ons loopt: nog niet geladen, of klaar. */
     private var watch: SonosWatch? = null
     private var loads = 0
@@ -86,13 +92,21 @@ class SonosLink(
     override var peer: InetAddress? = null
         private set
 
-    override val duration: Long get() = durationMs
+    /** Wat de speaker zegt; meldt hij niets, dan wat in het bestand stond. */
+    override val duration: Long get() = if (durationMs > 0) durationMs else lengthOf(tracks.getOrNull(index))
+
+    private fun lengthOf(track: SonosTrack?): Long = when {
+        track == null -> 0
+        track.durationMs > 0 -> track.durationMs
+        else -> lengths[track.url] ?: 0
+    }
 
     override val position: Long
         get() {
             if (!playing || watch == null) return positionMs
             val now = positionMs + (clock() - positionAt).coerceIn(0, GUESS_MS)
-            return if (durationMs > 0) now.coerceAtMost(durationMs) else now
+            val end = duration
+            return if (end > 0) now.coerceAtMost(end) else now
         }
 
     fun connect(id: String) {
@@ -147,8 +161,16 @@ class SonosLink(
         }
     }
 
-    private fun follow(status: SonosStatus) {
+    /** Een Sonos meldt bij losse bestanden vaak 0:00:00 als duur. */
+    private fun withLength(status: SonosStatus): SonosStatus {
+        if (status.durationMs > 0) return status
+        val track = listOfNotNull(tracks.getOrNull(index), tracks.getOrNull(index + 1)).find { it.url == status.trackUri }
+        return status.copy(durationMs = lengthOf(track))
+    }
+
+    private fun follow(reported: SonosStatus) {
         val watching = watch ?: return
+        val status = withLength(reported)
         when (watching.see(status, ours, clock())) {
             Follow.STAY -> stay(status)
             Follow.ADVANCED -> advanced(status)
@@ -183,7 +205,7 @@ class SonosLink(
         val following = tracks.getOrNull(index + 1)
         watch = SonosWatch(tracks[index].url, following?.url, clock())
         events.message(this, null)
-        if (following != null) command(onFault = {}) { loadNext(following) }
+        if (following != null) command(onFault = {}) { loadNext(measured(following)) }
         report()
     }
 
@@ -246,12 +268,21 @@ class SonosLink(
 
     /** Draait op [line]. Eerst spoelen; kan dat nog niet, dan na het starten. */
     private fun SonosPlayer.begin(track: SonosTrack, following: SonosTrack?, from: Long) {
-        load(track)
+        load(measured(track))
         val sought = from <= 0 || accepted { seek(from) }
         play()
         if (!sought) accepted { seek(from) }
         // Weigert hij het volgende, dan start de app dat zelf als dit uit is.
-        if (following != null) accepted { loadNext(following) }
+        if (following != null) accepted { loadNext(measured(following)) }
+    }
+
+    /** Draait op [line]: leest zo nodig de duur alsnog. */
+    private fun measured(track: SonosTrack): SonosTrack {
+        if (lengthOf(track) == 0L) {
+            val found = runCatching { measure(track) }.getOrDefault(0)
+            if (found > 0) lengths[track.url] = found
+        }
+        return track.copy(durationMs = lengthOf(track))
     }
 
     private fun accepted(block: () -> Unit): Boolean = try {
@@ -292,9 +323,16 @@ class SonosLink(
         refusals = 0
     }
 
-    override fun send(queue: TvQueue) = send(queue.items.map(::sonosTrack), queue.index, queue.positionMs)
+    override fun send(queue: TvQueue) {
+        val list = queue.items.map(::sonosTrack)
+        val places = list.withIndex().associate { it.value.url to it.index }
+        send(list, queue.index, queue.positionMs) { track -> places[track.url]?.let(queue.lengthOf) ?: 0 }
+    }
 
-    fun send(queue: List<SonosTrack>, at: Int, from: Long) {
+    /** [lengthOf] leest de duur van een nummer waar die nog bij ontbreekt; mag blokkeren. */
+    fun send(queue: List<SonosTrack>, at: Int, from: Long, lengthOf: (SonosTrack) -> Long = { 0 }) {
+        lengths.clear()
+        measure = lengthOf
         tracks = queue
         refusals = 0
         ours += queue.map { it.url }

@@ -10,4 +10,5 @@ fun sonosTrack(media: MediaItem) = SonosTrack(
     artist = media.mediaMetadata.artist?.toString().orEmpty(),
     album = media.mediaMetadata.albumTitle?.toString().orEmpty(),
     artUrl = media.mediaMetadata.artworkUri?.toString().orEmpty(),
+    durationMs = media.mediaMetadata.durationMs ?: 0,
 )

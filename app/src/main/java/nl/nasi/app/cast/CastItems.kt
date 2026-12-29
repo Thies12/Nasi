@@ -28,7 +28,7 @@ private const val TAG_BUDGET_MS = 4_000L
 private const val MAX_PHOTO_BYTES = 80L * 1024 * 1024
 private const val ART_COVER = 900
 
-private data class Tags(val title: String? = null, val artist: String? = null, val album: String? = null)
+private data class Tags(val title: String? = null, val artist: String? = null, val album: String? = null, val durationMs: Long? = null)
 
 private fun tintOf(path: NasPath): Tint = tintFor(path.parent ?: path)
 
@@ -55,7 +55,7 @@ class CastItems(
         val deadline = System.currentTimeMillis() + TAG_BUDGET_MS
         val tags = HashMap<Int, Tags>()
         entries.forEachIndexed { index, entry ->
-            known(entry)?.let { tags[index] = Tags(it.title, it.artist ?: it.albumArtist, it.album) }
+            known(entry)?.let { tags[index] = Tags(it.title, it.artist ?: it.albumArtist, it.album, it.durationMs) }
         }
         for (index in entries.indices.sortedBy { kotlin.math.abs(it - start) }) {
             if (index in tags) continue
@@ -64,6 +64,9 @@ class CastItems(
         }
         return entries.mapIndexed { index, entry -> song(entry, tags[index] ?: Tags()) }
     }
+
+    /** De duur uit het bestand zelf; 0 als die niet te lezen is. */
+    fun length(entry: NasEntry): Long = readTags(entry.path).durationMs ?: 0
 
     private fun song(entry: NasEntry, tags: Tags): MediaItem {
         val mimeType = castMimeType(entry.name) ?: "audio/mpeg"
@@ -75,6 +78,7 @@ class CastItems(
             tags.artist,
             add(cover(entry), "jpg").toUri(),
             album,
+            tags.durationMs,
         )
     }
 
@@ -96,11 +100,13 @@ class CastItems(
         artist: String? = null,
         artwork: Uri? = null,
         album: String? = null,
+        durationMs: Long? = null,
     ) = MediaItem.Builder()
         .setUri(url)
         .setMimeType(mimeType)
         .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).setArtworkUri(artwork).build(),
+            MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).setArtworkUri(artwork)
+                .setDurationMs(durationMs?.takeIf { it > 0 }).build(),
         )
         .build()
 
@@ -147,6 +153,7 @@ class CastItems(
             read(MediaMetadataRetriever.METADATA_KEY_TITLE),
             read(MediaMetadataRetriever.METADATA_KEY_ARTIST),
             read(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+            read(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(),
         )
     }
 
