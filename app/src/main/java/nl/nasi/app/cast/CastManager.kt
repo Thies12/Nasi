@@ -319,9 +319,7 @@ class CastManager(
             // Oude adressen werken niet meer zodra er iets nieuws speelt.
             http.forgetAll()
             val maker = CastItems(app, nas, http, own, speaker) { current(known, it) }
-            val items = runCatching {
-                withContext(Dispatchers.IO) { maker.build() }
-            }.getOrNull()
+            val items = orNullOnError { withContext(Dispatchers.IO) { maker.build() } }
             if (items == null) return@launch say("Dit bestand kan nu niet van de NAS gelezen worden.")
             deliver(TvQueue(items, kind, index, positionMs, tint) { maker.length(queue[it]) })
         }

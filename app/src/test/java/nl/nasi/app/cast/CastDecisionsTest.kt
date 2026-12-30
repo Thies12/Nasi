@@ -1,5 +1,9 @@
 package nl.nasi.app.cast
 
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import nl.nasi.app.data.nas.FileKind
 import nl.nasi.app.data.nas.NasEntry
 import nl.nasi.app.data.nas.NasPath
@@ -77,5 +81,23 @@ class CastDecisionsTest {
         assertTrue(at.top + at.width * (1 + SKEW * 1.2f) < 1080)
         // Ongeveer in het midden.
         assertEquals(at.left - at.spine, 1080 - (at.left + at.discCenterX + at.discRadius), 1f)
+    }
+
+    @Test
+    fun `een leesfout geeft niets terug`() = runBlocking {
+        assertNull(orNullOnError<String> { throw java.io.IOException("weg") })
+    }
+
+    @Test
+    fun `iets anders kiezen is geen leesfout`() = runBlocking {
+        var reported = false
+        val loading = launch {
+            orNullOnError<String> { awaitCancellation() }
+            reported = true
+        }
+        yield()
+        loading.cancel()
+        loading.join()
+        assertFalse(reported)
     }
 }

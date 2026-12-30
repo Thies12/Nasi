@@ -1,5 +1,6 @@
 package nl.nasi.app.cast
 
+import kotlinx.coroutines.CancellationException
 import nl.nasi.app.data.nas.NasEntry
 
 /** Muziek die gekozen is terwijl de verbinding nog gemaakt werd. */
@@ -28,3 +29,12 @@ fun afterLoad(seen: Boolean, attempt: Int): LoadStep = when {
 
 /** Laat de tv zien dat deze opdracht aankwam? [ids] is wat de tv meldt, [sent] wat wij stuurden. */
 fun loadSeen(ids: List<String>, sent: Set<String>, busy: Boolean): Boolean = busy || ids.any { it in sent }
+
+/** null als [block] mislukt. Afbreken (er is iets anders gekozen) is geen fout en gaat gewoon door. */
+suspend fun <T> orNullOnError(block: suspend () -> T): T? = try {
+    block()
+} catch (stopped: CancellationException) {
+    throw stopped
+} catch (_: Exception) {
+    null
+}
